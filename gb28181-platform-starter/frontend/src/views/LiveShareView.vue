@@ -1107,8 +1107,18 @@ watch(ptzReady, (ok) => {
 .ptz-cell {
   width: var(--ptz-cell);
   height: var(--ptz-cell);
-  line-height: var(--ptz-cell);
   cursor: pointer;
+  /*
+   * 必须显式 flex 居中，不能指望 text-align / vertical-align。
+   *
+   * <p>全局样式里有 `svg { display: block }`，块级子元素既不受父级 text-align
+   * 影响，也让自身的 vertical-align 完全失效 —— 图标会贴在 50×50 格子的
+   * <b>左上角</b>，看起来整组方向键「歪」向一边（实测每个图标偏左上 12px）。
+   * 所以这里用 flex 把子元素真正居中，而不是靠行内文本那套规则。
+   */
+  display: flex;
+  align-items: center;
+  justify-content: center;
   /*
    * 隐藏用 visibility 而不是 display:none：格子是 grid 子项，
    * display:none 会让它退出网格，整块在 hover 前后尺寸跳变（鼠标一抖就闪）。
@@ -1136,7 +1146,7 @@ watch(ptzReady, (ok) => {
 .ptz-ico {
   width: calc(var(--ptz-cell) * 0.52);
   height: calc(var(--ptz-cell) * 0.52);
-  vertical-align: middle;
+  /* 居中已由 .ptz-cell 的 flex 完成；这里不再写 vertical-align（对 block 无效） */
   transition: transform 0.1s;
   pointer-events: none;
 }
