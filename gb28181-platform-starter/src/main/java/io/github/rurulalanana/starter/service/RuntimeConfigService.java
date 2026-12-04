@@ -327,10 +327,19 @@ public class RuntimeConfigService {
 
     // ==================== 查询（界面用） ====================
 
-    /** 全部配置项及其当前值。 */
+    /**
+     * 界面可见的配置项及其当前值。
+     *
+     * <p>只返回 {@code Def.ui() == true} 的项：内部参数（巡检间隔、对账间隔、
+     * 签名有效期、分片时长等）仍可通过 yml / API 设置并照常校验，但不进界面 ——
+     * 它们属于实现细节，暴露出来只会让用户分不清「哪几个是我该管的」。
+     */
     public List<Item> list() {
         List<Item> out = new ArrayList<>();
         for (ConfigKeys.Def d : ConfigKeys.ALL) {
+            if (!d.ui()) {
+                continue;
+            }
             Item item = new Item();
             item.setKey(d.key());
             item.setGroup(d.group());
