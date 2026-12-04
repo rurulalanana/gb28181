@@ -1,6 +1,6 @@
 <template>
   <div class="page is-fill">
-
+    <el-card shadow="never">
     <!-- 筛选栏 -->
     <div class="filter-bar">
       <el-select v-model="query.method" placeholder="全部方式" style="width: 140px" @change="search">
@@ -27,23 +27,23 @@
       <el-button type="primary" @click="search">
         <el-icon><Search /></el-icon> 查询
       </el-button>
-      <span class="filter-bar-spacer" />
-      <el-button size="small" :loading="loading" @click="load">
-        <el-icon><Refresh /></el-icon> 刷新
-      </el-button>
-      <el-button
-        v-if="canClear"
-        size="small"
-        type="danger"
-        plain
-        :disabled="!pager.total"
-        @click="clearAll"
-      >
-        <el-icon><Delete /></el-icon> 清空
-      </el-button>
+      <div class="filter-actions">
+        <el-button size="small" :loading="loading" @click="load">
+          <el-icon><Refresh /></el-icon> 刷新
+        </el-button>
+        <el-button
+          v-if="canClear"
+          size="small"
+          type="danger"
+          plain
+          :disabled="!pager.total"
+          @click="clearAll"
+        >
+          <el-icon><Delete /></el-icon> 清空
+        </el-button>
+      </div>
     </div>
 
-    <el-card shadow="never">
       <el-table ref="tableRef" v-loading="loading" :data="rows" stripe table-layout="fixed">
         <el-table-column label="操作名称" width="110" show-overflow-tooltip>
           <template #default="{ row }">

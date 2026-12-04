@@ -1,80 +1,53 @@
 <template>
   <div class="page is-fill">
 
-    <!-- ============ 筛选条件 ============ -->
-    <section class="filter-panel">
-      <button
-        class="panel-head"
-        type="button"
-        :aria-expanded="filterOpen"
-        @click="filterOpen = !filterOpen"
-      >
-        <span class="panel-title">筛选条件</span>
-        <el-icon class="panel-toggle" aria-hidden="true">
-          <ArrowUp v-if="filterOpen" />
-          <ArrowDown v-else />
-        </el-icon>
-      </button>
+    <!--
+      本页已与其它列表页完全对齐：单张卡片、工具条在卡片内、不折叠。
 
-      <div v-show="filterOpen" class="panel-body">
-        <el-form inline class="search-form" @submit.prevent="applyFilter">
-          <el-form-item label="菜单名称">
-            <el-input
-              v-model="draft.title"
-              placeholder="请输入菜单名称"
-              clearable
-              style="width: 220px"
-              @keyup.enter="applyFilter"
-            />
-          </el-form-item>
-          <el-form-item label="状态">
-            <el-select v-model="draft.status" placeholder="菜单状态" clearable style="width: 160px">
-              <el-option label="正常" value="0" />
-              <el-option label="停用" value="1" />
-            </el-select>
-          </el-form-item>
-          <el-form-item>
-            <el-button type="primary" @click="applyFilter">
-              <el-icon aria-hidden="true"><Search /></el-icon> 搜索
-            </el-button>
-            <el-button @click="resetFilter">
-              <el-icon aria-hidden="true"><RefreshLeft /></el-icon> 重置
-            </el-button>
-          </el-form-item>
-        </el-form>
-      </div>
-    </section>
-
-    <!-- ============ 菜单列表 ============ -->
+      <p>原来这里是「外部可折叠筛选面板 + 内部带标题的卡片」两套容器，
+      全站独一份：其它页都是「一张卡片，顶部一行工具条」。
+      多一层折叠按钮只是多一次点击，筛选条件本来就很少（名称 / 状态）。
+      卡片标题「菜单列表」也是冗余 —— 页签已经写着「菜单管理」。
+    -->
     <el-card shadow="never">
-      <template #header>
-        <div class="card-header">
-          <div class="head-left">
-            <span class="card-title">菜单列表</span>
-            <span class="head-desc">
-              支持目录 / 菜单 / 按钮三级维护，停用的节点不进侧栏、也无法访问。
-            </span>
-          </div>
-          <div class="header-actions">
-            <el-button type="primary" plain :disabled="!canWrite" @click="openCreate(null)">
-              <el-icon aria-hidden="true"><Plus /></el-icon> 新增
-            </el-button>
-            <el-button
-              type="danger"
-              plain
-              :disabled="!canWrite || !selection.length"
-              @click="removeSelection"
-            >
-              <el-icon aria-hidden="true"><Delete /></el-icon> 级联删除
-            </el-button>
-            <el-tooltip content="刷新" placement="top">
-              <el-button :loading="loading" aria-label="刷新" @click="load">
-                <el-icon aria-hidden="true"><Refresh /></el-icon>
-              </el-button>
-            </el-tooltip>
-          </div>
+      <div class="filter-bar">
+        <el-input
+          v-model="draft.title"
+          placeholder="菜单名称"
+          clearable
+          class="keyword-filter"
+          @keyup.enter="applyFilter"
+        >
+          <template #prefix><el-icon><Search /></el-icon></template>
+        </el-input>
+        <el-select v-model="draft.status" placeholder="全部状态" clearable style="width: 128px">
+          <el-option label="正常" value="0" />
+          <el-option label="停用" value="1" />
+        </el-select>
+        <el-button type="primary" @click="applyFilter">
+          <el-icon><Search /></el-icon> 查询
+        </el-button>
+        <el-button @click="resetFilter">
+          <el-icon><RefreshLeft /></el-icon> 重置
+        </el-button>
+
+        <div class="filter-actions">
+          <el-button :loading="loading" @click="load">
+            <el-icon><Refresh /></el-icon> 刷新
+          </el-button>
+          <el-button :disabled="!canWrite" @click="openCreate(null)">
+            <el-icon><Plus /></el-icon> 新增
+          </el-button>
+          <el-button
+            type="danger"
+            plain
+            :disabled="!canWrite || !selection.length"
+            @click="removeSelection"
+          >
+            <el-icon><Delete /></el-icon> 级联删除
+          </el-button>
         </div>
-      </template>
+      </div>
 
       <el-table
         v-loading="loading"
@@ -288,7 +261,6 @@ const rows = ref([])
 const loading = ref(false)
 const saving = ref(false)
 const dialog = ref(false)
-const filterOpen = ref(true)
 const expandAll = ref(true)
 const selection = ref([])
 
@@ -580,98 +552,7 @@ onMounted(load)
 </script>
 
 <style scoped>
-/* ==================== 筛选面板 ==================== */
 
-.filter-panel {
-  background: var(--bg-surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-panel);
-  box-shadow: var(--sh-panel);
-  margin-bottom: var(--sp-3);
-  overflow: hidden;
-}
-
-.panel-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 0 var(--sp-4);
-  height: 44px;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  font: inherit;
-}
-
-.panel-head:hover .panel-title {
-  color: var(--brand-500);
-}
-
-.panel-title {
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.panel-toggle {
-  color: var(--text-tertiary);
-  font-size: var(--fs-md);
-}
-
-.panel-body {
-  padding: 0 var(--sp-4) var(--sp-3);
-  border-top: 1px solid var(--line-soft);
-  padding-top: var(--sp-3);
-}
-
-.panel-body :deep(.el-form-item) {
-  margin-bottom: 0;
-  margin-right: var(--sp-4);
-}
-
-.panel-body :deep(.el-form-item__label) {
-  color: var(--ink-600);
-  font-weight: 500;
-}
-
-/* ==================== 卡头 ==================== */
-
-.card-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  width: 100%;
-  flex-wrap: wrap;
-}
-
-.head-left {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-3);
-  min-width: 0;
-}
-
-.card-title {
-  flex: none;
-  font-weight: 600;
-  font-size: var(--fs-md);
-  color: var(--text-primary);
-}
-
-.head-desc {
-  font-size: var(--fs-xs);
-  font-weight: 400;
-  color: var(--text-tertiary);
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  flex: none;
-}
 
 /* ==================== 表格 ==================== */
 

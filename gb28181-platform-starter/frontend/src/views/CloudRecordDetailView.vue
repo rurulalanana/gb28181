@@ -69,22 +69,23 @@
         <div v-if="playingRecord" class="player-bar">
           <span class="mono">{{ fmtCompactTs(playingRecord.startAt) }}</span>
           <el-tag :type="playStateType" size="small">{{ playState }}</el-tag>
-          <span class="filter-bar-spacer" />
-          <el-button size="small" type="danger" plain @click="stopPlay">
-            <el-icon><SwitchButton /></el-icon> 停止点播
-          </el-button>
-          <el-button size="small" :disabled="!canDownloadRecord(playingRecord)" @click="download(playingRecord)">
-            <el-icon><Download /></el-icon> 下载本段
-          </el-button>
-          <el-button
-            size="small"
-            type="danger"
-            plain
-            :disabled="!canDelete || !records.length"
-            @click="removeDaily"
-          >
-            <el-icon><Delete /></el-icon> 删除当日
-          </el-button>
+          <div class="filter-actions">
+            <el-button size="small" type="danger" plain @click="stopPlay">
+              <el-icon><SwitchButton /></el-icon> 停止点播
+            </el-button>
+            <el-button size="small" :disabled="!canDownloadRecord(playingRecord)" @click="download(playingRecord)">
+              <el-icon><Download /></el-icon> 下载本段
+            </el-button>
+            <el-button
+              size="small"
+              type="danger"
+              plain
+              :disabled="!canDelete || !records.length"
+              @click="removeDaily"
+            >
+              <el-icon><Delete /></el-icon> 删除当日
+            </el-button>
+          </div>
         </div>
       </div>
 

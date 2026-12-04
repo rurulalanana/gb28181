@@ -1,18 +1,17 @@
 <template>
   <div class="page is-fill">
-
+    <el-card shadow="never">
     <div class="filter-bar">
       <KeywordFilter v-model="keyword" placeholder="搜索名称 / 平台编码 / 地址" />
-      <span class="filter-bar-spacer" />
-      <el-button size="small" :loading="loading" @click="load">
-        <el-icon><Refresh /></el-icon> 刷新
-      </el-button>
-      <el-button size="small" type="primary" :disabled="!canWrite" @click="openEdit(null)">
-        <el-icon><Plus /></el-icon> 新增级联
-      </el-button>
+      <div class="filter-actions">
+        <el-button size="small" :loading="loading" @click="load">
+          <el-icon><Refresh /></el-icon> 刷新
+        </el-button>
+        <el-button size="small" type="primary" :disabled="!canWrite" @click="openEdit(null)">
+          <el-icon><Plus /></el-icon> 新增级联
+        </el-button>
+      </div>
     </div>
-
-    <el-card shadow="never">
 
       <el-table ref="tableRef" v-loading="loading" :data="pagedList" stripe table-layout="fixed">
         <el-table-column label="名称" width="112" show-overflow-tooltip>

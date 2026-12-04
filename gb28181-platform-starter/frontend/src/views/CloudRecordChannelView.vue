@@ -14,13 +14,14 @@
           <el-icon><Search /></el-icon> 搜索
         </el-button>
         <el-button @click="resetQuery">重置</el-button>
-        <span class="filter-bar-spacer" />
-        <el-button size="small" @click="goPlans">
-          <el-icon><Tickets /></el-icon> 录像计划
-        </el-button>
-        <el-button size="small" :loading="loading" @click="load">
-          <el-icon><Refresh /></el-icon> 刷新
-        </el-button>
+<div class="filter-actions">
+            <el-button size="small" @click="goPlans">
+              <el-icon><Tickets /></el-icon> 录像计划
+            </el-button>
+            <el-button size="small" :loading="loading" @click="load">
+              <el-icon><Refresh /></el-icon> 刷新
+            </el-button>
+          </div>
       </div>
 
       <el-table ref="tableRef" v-loading="loading" :data="rows" stripe>

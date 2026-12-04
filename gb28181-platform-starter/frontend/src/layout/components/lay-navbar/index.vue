@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { useNav } from "@/layout/hooks/useNav";
 import LaySearch from "../lay-search/index.vue";
-import LayNotice from "../lay-notice/index.vue";
 import LayNavMix from "../lay-sidebar/NavMix.vue";
 import { useTranslationLang } from "@/layout/hooks/useTranslationLang";
 import { useRouter } from "vue-router";
@@ -47,6 +46,12 @@ function toAccountSecurity() {
       @toggleClick="toggleSideBar"
     />
 
+    <!--
+      面包屑是顶栏左端的「锤子」：没有它，48px 高的顶栏就只剩右边一捧图标，
+      左起 1200px 全空 —— 和总览页那条空横栏是同一个毛病。
+      它与页签确实有重叠（都表达了“当前在哪”），但页签会滚动、会被关掉，
+      面包屑则固定不动，作为位置的稳定锚点。
+    -->
     <LaySidebarBreadCrumb
       v-if="layout !== 'mix' && device !== 'mobile'"
       class="breadcrumb-container"
@@ -91,8 +96,11 @@ function toAccountSecurity() {
       </el-dropdown>
       <!-- 全屏 -->
       <LaySidebarFullScreen id="full-screen" />
-      <!-- 消息通知 -->
-      <LayNotice id="header-notice" />
+      <!--
+        消息通知铃铛已移除：它背后没有真实数据源，下拉永远是「暂无通知 /
+        暂无消息 / 暂无待办」三行空状态。值班人员只会白点一次，
+        然后学会忽略这个图标 —— 那不如不摆。将来接入真实告警推送时再加。
+      -->
       <!-- 退出登录 -->
       <el-dropdown trigger="click">
         <span class="el-dropdown-link navbar-bg-hover select-none">

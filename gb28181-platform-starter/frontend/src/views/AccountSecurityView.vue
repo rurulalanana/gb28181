@@ -14,7 +14,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { confirmAction } from '@biz/utils/confirm'
-import { CopyDocument, Key, Lock } from '@element-plus/icons-vue'
+import { CopyDocument, Key } from '@element-plus/icons-vue'
 import { systemApi, userApi } from '@biz/api'
 import { useAuthStore } from '@biz/stores/auth'
 import HelpTip from '@biz/components/HelpTip.vue'
@@ -149,13 +149,12 @@ onMounted(loadApiKey)
 
 <template>
   <div class="page acct-page">
-    <header class="acct-head">
-      <h2 class="acct-title"><el-icon><Lock /></el-icon> 账号安全</h2>
+    <div class="acct-head">
       <p class="acct-sub">
         与当前登录账号绑定的两项设置：登录密码、给程序用的 API 密钥。
         平台级的运行配置在「系统设置」里。
       </p>
-    </header>
+    </div>
 
     <div class="acct-grid">
       <!-- 修改密码 -->
@@ -269,27 +268,35 @@ onMounted(loadApiKey)
 </template>
 
 <style scoped>
+/* 说明行。标题已由菜单与面包屑表达，页面内不再重复写「账号安全」，那条下边框也就没必要了。 */
 .acct-head {
-  padding-bottom: var(--sp-3);
-  border-bottom: 1px solid var(--line-soft);
-}
-
-.acct-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  font-size: var(--fs-lg);
-  font-weight: 600;
-  letter-spacing: -0.2px;
-  color: var(--text-primary);
+  min-height: 24px;
 }
 
 .acct-sub {
-  margin: 4px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
   font-size: var(--fs-xs);
   line-height: 1.6;
-  color: var(--ink-500);
+  color: var(--text-tertiary);
+}
+
+/* 二级分组（修改密码 / API 密钥）拿蓝色竖条，与系统设置同一套层级 */
+.acct-grid :deep(.panel-title) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.acct-grid :deep(.panel-title)::before {
+  content: "";
+  flex: none;
+  width: 3px;
+  height: 13px;
+  background: var(--brand-500);
+  border-radius: 2px;
 }
 
 /*

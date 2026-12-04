@@ -1,19 +1,19 @@
 <template>
   <div class="page is-fill">
-
+    <el-card shadow="never">
     <!-- 工具条：操作按钮靠右，与其它页保持一致 -->
     <div class="filter-bar">
       <KeywordFilter v-model="keyword" placeholder="搜索用户名 / 昵称 / 角色" />
-      <span class="filter-bar-spacer" />
-      <el-button size="small" :loading="loading" @click="load">
-        <el-icon><Refresh /></el-icon> 刷新
-      </el-button>
-      <el-button size="small" type="primary" :disabled="!canWrite" @click="openEdit(null)">
-        <el-icon><Plus /></el-icon> 新增用户
-      </el-button>
+      <div class="filter-actions">
+        <el-button size="small" :loading="loading" @click="load">
+          <el-icon><Refresh /></el-icon> 刷新
+        </el-button>
+        <el-button size="small" type="primary" :disabled="!canWrite" @click="openEdit(null)">
+          <el-icon><Plus /></el-icon> 新增用户
+        </el-button>
+      </div>
     </div>
 
-    <el-card shadow="never">
       <el-table v-loading="loading" :data="pagedUsers" stripe table-layout="fixed">
         <el-table-column prop="username" label="用户名" min-width="120" sortable>
           <template #default="{ row }"><span class="mono">{{ row.username }}</span></template>

@@ -1,6 +1,6 @@
 <template>
   <div class="page is-fill">
-
+    <el-card shadow="never">
     <!-- 工具条：筛选在左、操作在右，一行放完（早先拆两行，白白多占竖向空间） -->
     <div class="filter-bar">
       <!-- 搜索框统一用 KeywordFilter：宽度/高度/圆角与其它页面一致（见 main.css 筛选栏控件统一） -->
@@ -17,55 +17,54 @@
         <el-icon><Search /></el-icon> 查询
       </el-button>
       <el-button @click="resetQuery">重置</el-button>
-      <span class="filter-bar-spacer" />
-      <el-button size="small" :loading="loading" @click="load">
-        <el-icon><Refresh /></el-icon> 刷新
-      </el-button>
-      <el-button size="small" title="导出设备列表（CSV）" @click="exportCsv">
-        <el-icon><Download /></el-icon> 导出
-      </el-button>
-      <!--
-        添加设备：三个入口收成一个分裂按钮。
+      <div class="filter-actions">
+        <el-button size="small" :loading="loading" @click="load">
+          <el-icon><Refresh /></el-icon> 刷新
+        </el-button>
+        <el-button size="small" title="导出设备列表（CSV）" @click="exportCsv">
+          <el-icon><Download /></el-icon> 导出
+        </el-button>
+        <!--
+          添加设备：三个入口收成一个分裂按钮。
 
-        <p>为什么不并排三个按钮：它们都是「让平台多一台设备」，并排会把工具栏挤满，
-        而且新人分不清「主动注册」和「按 IP 添加」该点哪个。主按钮放最常用的手工录入，
-        另外两个进下拉；主动注册那项带数量角标 —— 有设备排队却没提示，等于没这个功能。
+          <p>为什么不并排三个按钮：它们都是「让平台多一台设备」，并排会把工具栏挤满，
+          而且新人分不清「主动注册」和「按 IP 添加」该点哪个。主按钮放最常用的手工录入，
+          另外两个进下拉；主动注册那项带数量角标 —— 有设备排队却没提示，等于没这个功能。
 
-        <p>国标设备不需要这里：它由设备 REGISTER 推上来，平台从不主动建。
-      -->
-      <el-dropdown
-        v-if="canWrite"
-        split-button
-        type="primary"
-        size="small"
-        trigger="click"
-        class="add-device"
-        @click="openDahua()"
-        @command="onAddCommand"
-      >
-        添加设备
-        <template #dropdown>
-          <el-dropdown-menu>
-            <el-dropdown-item command="manual">
-              <el-icon><Plus /></el-icon> 按 IP 添加
-            </el-dropdown-item>
-            <el-dropdown-item command="register">
-              <el-icon><Connection /></el-icon> 主动注册设备
-              <el-badge
-                v-if="pendingRegistered > 0"
-                :value="pendingRegistered"
-                class="add-device-badge"
-              />
-            </el-dropdown-item>
-            <el-dropdown-item command="discover" divided>
-              <el-icon><Search /></el-icon> 搜索局域网设备
-            </el-dropdown-item>
-          </el-dropdown-menu>
-        </template>
-      </el-dropdown>
+          <p>国标设备不需要这里：它由设备 REGISTER 推上来，平台从不主动建。
+        -->
+        <el-dropdown
+          v-if="canWrite"
+          split-button
+          type="primary"
+          size="small"
+          trigger="click"
+          class="add-device"
+          @click="openDahua()"
+          @command="onAddCommand"
+        >
+          添加设备
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="manual">
+                <el-icon><Plus /></el-icon> 按 IP 添加
+              </el-dropdown-item>
+              <el-dropdown-item command="register">
+                <el-icon><Connection /></el-icon> 主动注册设备
+                <el-badge
+                  v-if="pendingRegistered > 0"
+                  :value="pendingRegistered"
+                  class="add-device-badge"
+                />
+              </el-dropdown-item>
+              <el-dropdown-item command="discover" divided>
+                <el-icon><Search /></el-icon> 搜索局域网设备
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+      </div>
     </div>
-
-    <el-card shadow="never">
 
       <!--
         table-layout="fixed"：默认 fit 布局会测量每列内容最大宽度，行内编辑的 input
@@ -360,19 +359,38 @@
       </template>
     </el-dialog>
 
-    <!-- 局域网搜索：SDK 广播发现，只在同一广播域有效 -->
-    <el-dialog v-model="discoverDialog" title="搜索局域网大华设备" width="620px">
+    <!--
+      搜索大华设备。两种模式由「IP 段」是否填写决定：
+        不填 —— 组播/广播，快，但只在同一广播域有效（跨网段收不到应答）
+        填了 —— 逐 IP 单播，可跨网段，代价是逐个探测（最多 256 个地址）
+    -->
+    <el-dialog v-model="discoverDialog" title="搜索大华设备" width="660px">
       <div class="discover-bar">
+        <el-input
+          v-model="discoverRange"
+          size="small"
+          placeholder="IP 段（可选，填了可跨网段）如 192.168.10.0/24"
+          style="width: 300px"
+          clearable
+        />
         <el-input
           v-model="discoverLocalIp"
           size="small"
-          placeholder="本机网卡 IP（多网卡机器建议填）"
-          style="width: 240px"
+          placeholder="本机网卡 IP"
+          style="width: 160px"
         />
         <el-button size="small" type="primary" :loading="discovering" @click="runDiscover">
           {{ discovering ? '搜索中…' : '开始搜索' }}
         </el-button>
       </div>
+      <p class="discover-hint">
+        <template v-if="discoverRange.trim()">
+          按 IP 段逐个探测（单播），<b>可跨网段</b>；前提是路由可达、设备 37777 端口放行。
+        </template>
+        <template v-else>
+          未填 IP 段时走组播，<b>只能搜到同一广播域内的设备</b>；跨网段请填 IP 段。
+        </template>
+      </p>
       <el-table :data="discoverRows" size="small" max-height="320" empty-text="尚未搜索，或该网段没有设备应答">
         <el-table-column prop="serial" label="序列号" width="110" />
         <el-table-column prop="ip" label="IP" width="130" />
@@ -805,6 +823,8 @@ const discoverDialog = ref(false)
 const discoverRows = ref([])
 const discovering = ref(false)
 const discoverLocalIp = ref('')
+/** 目标 IP 段；留空走组播（仅同网段），填了走单播（可跨网段）。 */
+const discoverRange = ref('')
 
 function onAddCommand(cmd) {
   if (cmd === 'manual') {
@@ -872,17 +892,24 @@ async function ignoreRegistered(row) {
   }
 }
 
-/** 搜索局域网设备（同步等待，5 秒左右，期间按钮转圈）。 */
+/** 搜索设备：填了 IP 段走单播（可跨网段），不填走组播（仅同网段）。 */
 async function runDiscover() {
   discovering.value = true
   try {
+    const range = discoverRange.value.trim()
     const list = await deviceApi.discover({
       localIp: discoverLocalIp.value || undefined,
-      seconds: 5
+      // 单播是逐地址探测，给足等待时间；组播 5 秒足够
+      seconds: range ? 8 : 5,
+      range: range || undefined
     })
     discoverRows.value = list || []
     if (!discoverRows.value.length) {
-      ElMessage.info('该网段没有设备应答（跨网段请用「按 IP 添加」）')
+      ElMessage.info(
+        range
+          ? '该 IP 段没有设备应答（检查路由可达性与设备 37777 端口是否放行）'
+          : '同一广播域内没有设备应答（跨网段请填 IP 段）'
+      )
     }
   } catch (e) {
     ElMessage.error(e.message || '搜索失败')
@@ -1064,6 +1091,14 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 6px;
+}
+
+/* 模式说明：告诉用户当前是组播还是单播，避免「搜不到」时不知道该改什么 */
+.discover-hint {
+  margin: 0 0 10px;
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  color: var(--text-tertiary);
 }
 </style>

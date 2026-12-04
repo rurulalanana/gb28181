@@ -1,9 +1,14 @@
 <template>
   <div class="page live-page is-fill">
 
-    <!-- 工具条：分屏/协议/轮播/全屏，与其它页保持同一套工具条 -->
+    <!--
+      工具条：左「画面布局」，右「操作」。
+      原来最左侧是一个 spacer，整排控件全挤在右端，左边一片空白；
+      而那排 1/4/6/9/16 没有标签，不熟悉系统的人看不出这是分屏数。
+      加一个「分屏」标签同时解决两件事：左端有了锚点，按钮也有了含义。
+    -->
     <div class="filter-bar">
-      <span class="filter-bar-spacer" />
+      <span class="filter-bar-label">分屏</span>
       <el-radio-group v-model="gridSize" size="small">
         <el-radio-button :value="1">1</el-radio-button>
         <el-radio-button :value="4">4</el-radio-button>
@@ -11,14 +16,15 @@
         <el-radio-button :value="9">9</el-radio-button>
         <el-radio-button :value="16">16</el-radio-button>
       </el-radio-group>
-      <el-select v-model="proto" style="width: 158px" size="small" @change="onProtoChange">
-        <el-option
-          v-for="o in LIVE_PROTOCOLS"
-          :key="o.value"
-          :label="o.label"
-          :value="o.value"
-        />
-      </el-select>
+      <div class="filter-actions">
+        <el-select v-model="proto" style="width: 158px" size="small" @change="onProtoChange">
+          <el-option
+            v-for="o in LIVE_PROTOCOLS"
+            :key="o.value"
+            :label="o.label"
+            :value="o.value"
+          />
+        </el-select>
       <el-button
         size="small"
         class="rotate-btn"
@@ -56,6 +62,7 @@
       >
         <el-icon><Aim /></el-icon> {{ aiOn ? 'AI 检测中' : 'AI 检测' }}
       </el-button>
+      </div>
     </div>
     <!-- 页头 -->
 

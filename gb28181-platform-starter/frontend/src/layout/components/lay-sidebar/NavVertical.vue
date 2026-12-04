@@ -45,6 +45,19 @@ const defaultActive = computed(() =>
   !isAllEmpty(route.meta?.activePath) ? route.meta.activePath : route.path
 );
 
+/**
+ * 默认展开全部一级目录。
+ *
+ * <p>本平台一共 5 个目录、16 个页面，全展开也只是 21 行（约 840px），
+ * 一屏能放下。原先 <b>unique-opened</b> + 无默认展开，意味着用户进来只看到
+ * 「监控 / 资源 / 录像 / 运维 / 系统」五个折叠标题 —— 想知道
+ * 「AI 检测在哪」，得挨个点开找。全展开后所有页面一眼可见、一次点击到达，
+ * 折叠交还给用户按需使用。
+ */
+const defaultOpeneds = computed(() =>
+  menuData.value.filter(m => m.children?.length).map(m => String(m.path))
+);
+
 function getSubMenuData() {
   let path = "";
   path = defaultActive.value;
@@ -99,8 +112,8 @@ onBeforeUnmount(() => {
       :class="[device === 'mobile' ? 'mobile' : 'pc']"
     >
       <el-menu
-        unique-opened
         mode="vertical"
+        :default-openeds="defaultOpeneds"
         popper-class="pure-scrollbar"
         class="outer-most select-none"
         :collapse="isCollapse"

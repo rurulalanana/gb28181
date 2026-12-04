@@ -1,24 +1,24 @@
 <template>
   <div class="page is-fill">
-
+    <el-card shadow="never">
     <!-- 工具条：操作按钮靠右，与其它页保持一致 -->
     <div class="filter-bar">
       <KeywordFilter v-model="keyword" placeholder="搜索角色名称 / 编码 / 说明" />
-      <span class="filter-bar-spacer" />
-      <el-button size="small" :loading="loading" @click="loadAll">
-        <el-icon><Refresh /></el-icon> 刷新
-      </el-button>
-      <el-button
-        size="small"
-        type="primary"
-        :disabled="!canWrite"
-        @click="openEdit(null)"
-      >
-        <el-icon><Plus /></el-icon> 新增角色
-      </el-button>
+      <div class="filter-actions">
+        <el-button size="small" :loading="loading" @click="loadAll">
+          <el-icon><Refresh /></el-icon> 刷新
+        </el-button>
+        <el-button
+          size="small"
+          type="primary"
+          :disabled="!canWrite"
+          @click="openEdit(null)"
+        >
+          <el-icon><Plus /></el-icon> 新增角色
+        </el-button>
+      </div>
     </div>
 
-    <el-card shadow="never">
       <el-table v-loading="loading" :data="filteredRoles" stripe table-layout="fixed">
         <el-table-column label="角色" min-width="170">
           <template #default="{ row }">

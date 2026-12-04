@@ -105,7 +105,18 @@ watch(
 </script>
 
 <template>
-  <el-breadcrumb class="leading-[50px]! select-none" separator="/">
+  <!--
+    只有一级时整条不渲染。
+    本平台的菜单是「目录 → 页面」两级，打开总览这类直属页时面包屑只有一个
+    「总览」，而正下方的页签条写着同一个「总览」—— 两条白底横栏上下叠着
+    同一句话，是最刺眼的重复。两级以上（监控 / 实时预览）时它才提供
+    页签给不了的信息：层级归属，那时才显示。
+  -->
+  <el-breadcrumb
+    v-if="levelList.length > 1"
+    class="leading-[50px]! select-none"
+    separator="/"
+  >
     <transition-group name="breadcrumb">
       <el-breadcrumb-item
         v-for="item in levelList"

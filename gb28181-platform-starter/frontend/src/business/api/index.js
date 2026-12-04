@@ -32,7 +32,16 @@ export const metricsApi = {
 export const configApi = {
   list: () => get('/config/list'),
   save: (key, value) => post('/config/save', { key, value }),
-  reset: (key) => post('/config/reset', { key })
+  reset: (key) => post('/config/reset', { key }),
+  /**
+   * 批量保存：一次提交整页改动。
+   *
+   * 后端是先整体校验再落库，任一项非法就全部拒绝。所以界面可以在
+   * 「保存」按钮上一次性提交所有改动，不必逐行发请求 ——
+   * 逐行发时中途某项失败会让前面的已生效、界面却提示「保存失败」，
+   * 用户不知道到底存进去了哪些。
+   */
+  saveBatch: (values) => post('/config/save-batch', values)
 }
 
 /**

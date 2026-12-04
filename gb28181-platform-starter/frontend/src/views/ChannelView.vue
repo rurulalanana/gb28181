@@ -19,10 +19,11 @@
       <el-button type="primary" @click="search">
         <el-icon><Search /></el-icon> 查询
       </el-button>
-      <span class="filter-bar-spacer" />
-      <el-button size="small" :loading="loading" @click="load">
-        <el-icon><Refresh /></el-icon> 刷新
-      </el-button>
+<div class="filter-actions">
+            <el-button size="small" :loading="loading" @click="load">
+              <el-icon><Refresh /></el-icon> 刷新
+            </el-button>
+          </div>
     </div>
 
       <!-- 列结构对齐 LiveGBS 的「设备 > 通道列表」页 -->

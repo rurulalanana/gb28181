@@ -4,9 +4,13 @@
       <!-- 顶部状态条：把「能不能用」一次说清，避免用户点了才报错 -->
       <div class="vision-head">
         <div class="vision-head-main">
-          <div class="vision-title">
-            <el-icon :size="18"><Aim /></el-icon>
-            <span>AI 检测</span>
+          <!--
+            这里不再写「AI 检测」—— 菜单、面包屑、浏览器标题都已经说了，
+            页面内再说一遍只是重复。改成把状态标签（已启用 / 未启用 + 模型名）
+            和下面的帧率、阈值、路数并成一行：标签充当主语，meta 是细节，
+            与总览页的状态条（实时监测 + 最近更新）是同一套读法。
+          -->
+          <div class="vision-meta">
             <!--
               三个状态标签必须带不同的 key。
               没有 key 时 Vue 会把三个 v-if 分支当成同一个元素来复用，
@@ -27,8 +31,6 @@
             <el-tag v-else key="model" size="small" type="success" effect="plain">
               {{ modelLabel }}
             </el-tag>
-          </div>
-          <div class="vision-meta">
             <span v-if="meta.fps">帧率 <b>{{ meta.fps }}</b> fps</span>
             <span v-if="meta.confidenceThreshold">置信度阈值 <b>{{ meta.confidenceThreshold }}</b></span>
             <span>
@@ -610,9 +612,9 @@ onMounted(async () => {
 
 .vision-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 16px;
-  padding-bottom: 14px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--el-border-color-lighter);
   margin-bottom: 14px;
 }
@@ -622,20 +624,12 @@ onMounted(async () => {
   min-width: 0;
 }
 
-.vision-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-}
-
 .vision-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 18px;
-  margin-top: 8px;
+  align-items: center;
+  gap: 16px;
+  margin-top: 0;
   font-size: 12px;
   color: var(--el-text-color-secondary);
 }

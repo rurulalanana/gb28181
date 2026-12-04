@@ -11,13 +11,14 @@
         <el-option label="四级（提示）" value="4" />
       </el-select>
       <KeywordFilter v-model="keyword" placeholder="搜索设备/通道编码 / 方式 / 描述" />
-      <span class="filter-bar-spacer" />
-      <el-button size="small" :loading="loading" @click="load">
-        <el-icon><Refresh /></el-icon> 刷新
-      </el-button>
-      <el-button v-if="canDelete" size="small" type="danger" plain @click="clearAll">
-        <el-icon><Delete /></el-icon> 清空报警
-      </el-button>
+      <div class="filter-actions">
+        <el-button size="small" :loading="loading" @click="load">
+          <el-icon><Refresh /></el-icon> 刷新
+        </el-button>
+        <el-button v-if="canDelete" size="small" type="danger" plain @click="clearAll">
+          <el-icon><Delete /></el-icon> 清空报警
+        </el-button>
+      </div>
     </div>
 
       <el-table ref="tableRef" v-loading="loading" :data="pagedAlarms" stripe table-layout="fixed">

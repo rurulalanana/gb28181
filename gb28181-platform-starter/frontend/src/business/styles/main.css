@@ -397,6 +397,22 @@ body {
 /* ==================== 面板（替代 Element 卡片外观） ==================== */
 
 .el-card {
+  /*
+   * 卡片内边距统一 16px。
+   *
+   * <p>必须写成双类名 `.el-card.el-card`：EP 在 `.el-card` 上自带
+   * `--el-card-padding: 20px`，与 `:root` 里的同名变量相比类选择器更"近"，
+   * 所以在 `:root` 里改它无效（实测仍是 20px）。`.el-card__body { padding }`
+   * 也一样会被 EP 后加载的样式盖掉。双类名权重 (0,2,0) 高于 (0,1,0)，
+   * 与加载顺序无关，才稳定。
+   *
+   * <p>统一这个值是为了让所有列表页的「卡片边缘 → 内容」距离完全一致：
+   * 之前有的页 16px、有的 20px，切换页面时内容会轻微跳动。
+   */
+  &.el-card {
+    --el-card-padding: var(--sp-4);
+  }
+
   /* RuoYi 面板：14px 圆角 + 1px 描边 + hover 轻微抬升 */
   border-radius: var(--r-panel);
   border: 1px solid var(--line);
@@ -998,11 +1014,23 @@ body {
   box-shadow: none;
 }
 
-/* 卡片内的工具栏：变成卡片自己的表头带，用一条发丝线与表格分开 */
+/*
+ * 卡片内的工具栏 = 卡片自己的表头带。
+ *
+ * <p><b>所有列表页统一这个结构</b>：`el-card > .filter-bar + .el-table`。
+ * 工具条放卡片<b>里面</b>是关键 —— 放外面时输入框（白）漂在页面灰底上，
+ * 下面再接一张白卡片，中间露出一道灰缝，视觉上被切成两截；
+ * 而且「有的在卡内、有的在卡外」会让整个系统看着像几个人拼的。
+ *
+ * <p>与表格之间<b>不加分隔线</b>：表头自身有浅灰底（`--bg-sunken`），
+ * 已经是一道天然分隔，再叠一条 border 就成了双线，在白底上显得脏。
+ * 只靠 `padding-bottom` 留出呼吸区间。
+ */
 .el-card__body > .filter-bar:first-child {
-  padding-bottom: var(--sp-3);
-  margin-bottom: var(--sp-3);
-  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+  padding-bottom: var(--sp-4);
+  margin-bottom: 0;
+  border-bottom: 0;
 }
 
 .filter-bar .el-select,
@@ -1075,6 +1103,61 @@ body {
 
 .filter-bar-spacer {
   flex: 1;
+}
+
+/*
+ * 工具条里的「操作组」：刷新 / 导出 / 新增 这类动作按钮。
+ *
+ * <p>为什么要成组：窄屏（<1000px，笔记本 125% 缩放很常见）时工具条会换行。
+ * 原来用裸 `.filter-bar-spacer` 顶开，换行点落在按钮之间 ——
+ * 表现为「添加设备」孤零零掉到第二行最左边，看起来像漏排的。
+ * 把动作按钮包进本容器并用 `margin-left: auto` 顶到右边，
+ * 换行时整组一起下移并保持右对齐，视觉上是一个完整的「操作区」。
+ *
+ * <p>组内仍是 flex + gap，与外面同一套间距，不会出现贴在一起的情况。
+ */
+.filter-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+/*
+ * 与 `.filter-bar-spacer` 二选一：有了本容器就不需要再放 spacer。
+ * 两者同时存在时 spacer 会把本组又推远一截，留一条双倍空隙。
+ */
+.filter-bar:has(> .filter-actions) > .filter-bar-spacer {
+  display: none;
+}
+
+/*
+ * 播放器工具条（云端录像详情）与 `.filter-bar` 是同一个视觉角色：
+ * 左边播放状态、右边动作按钮。这里复用同一套间距与对齐规则，
+ * 免得两个"工具条"长得不一样。
+ */
+.player-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+
+/*
+ * 工具条左端的字段标签。
+ *
+ * <p>存在的理由不是装饰：一排裸控件（尤其 1/4/6/9/16 这种数字按钮）
+ * 没有标签就猜不出含义；同时它给左端一个锚点，避免整条工具栏的按钮
+ * 全挤在右端、左边 1000px 空白 —— 那种「凭空一条横缝」是最伤整洁感的。
+ */
+.filter-bar-label {
+  flex: none;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--ink-600);
+  white-space: nowrap;
 }
 
 .search-form .el-form-item {

@@ -1,50 +1,60 @@
 <template>
   <!--
-    系统设置：左侧分区导航 + 右侧内容区。左侧固定不随内容滚动，一次只呈现一个主题；
-    解释性文字收进 HelpTip，正文只留「标签 + 值 + 操作」。
-  -->
-  <div class="settings">
-    <aside class="settings-side">
-      <div class="side-head">
-        <div class="side-title">系统设置</div>
-        <div class="side-sub mono">{{ server.platformId || '—' }}</div>
-      </div>
+    系统设置：顶部横向页签 + 下方内容区，右上角「确定 / 取消」。
 
-      <nav class="side-nav">
-        <template v-for="n in NAV_ITEMS" :key="n.type === 'group' ? 'g-' + n.label : n.key">
-          <!-- 分组小标题：把「看状态 / 改接入 / 存媒体」三段分开，扫一眼就知道去哪找 -->
-          <div v-if="n.type === 'group'" class="side-group">{{ n.label }}</div>
-          <button
-            v-else
-            type="button"
-            class="side-item"
-            :class="{ 'is-active': active === n.key }"
-            @click="active = n.key"
-          >
-            <el-icon class="side-icon"><component :is="n.icon" /></el-icon>
-            <span class="side-label">{{ n.label }}</span>
-            <span v-if="n.key === 'config' && dirtyCount > 0" class="side-badge">
-              {{ dirtyCount }}
-            </span>
-          </button>
-        </template>
+    <p>原来是「左侧 196px 竖排导航 + 右侧内容」，与全站其它页面（顶部工具条 +
+    整块内容）不是一套语言，而且左栏在内容不多时大片留白。
+    改成顶部页签后：内容区获得全部宽度、页签与全站的表格页签视觉一致，
+    「保存」也从每行按钮 / 底部浮条统一收敛到右上角，和主流后台一致。
+
+    <p>页签条 sticky：配置项有 25 行、要滚两屏，滚下去后页签与「确定」
+    必须还在，否则改完最后一项得滑回顶部才能保存。
+  -->
+  <div class="page is-fill settings">
+    <header class="settings-top">
+      <nav class="settings-tabs" role="tablist">
+        <button
+          v-for="s in SECTIONS"
+          :key="s.key"
+          type="button"
+          role="tab"
+          class="settings-tab"
+          :class="{ 'is-active': active === s.key }"
+          :aria-selected="active === s.key"
+          @click="active = s.key"
+        >
+          {{ s.label }}
+          <span v-if="s.key === 'config' && cfgDirtyKeys.length" class="tab-dot" aria-hidden="true" />
+        </button>
       </nav>
 
-      <!-- 底部放接口版本而不是运行时长：后者已在「已运行」读数里，重复没有意义 -->
-      <div class="side-foot mono">接口 v{{ server.interfaceVersion || '—' }}</div>
-    </aside>
+      <!--
+        只有「运行时配置」是可编辑表单，其余分区都是即时操作（重启、加规则、装证书），
+        那些按钮就在各自的区块里，不需要统一个「确定」。
+      -->
+      <div v-if="active === 'config'" class="settings-actions">
+        <el-button
+          type="primary"
+          :loading="cfgSavingAll"
+          :disabled="!canConfig || !cfgDirtyKeys.length || cfgHasInvalid"
+          @click="saveAllConfig"
+        >
+          确定{{ cfgDirtyKeys.length ? `（${cfgDirtyKeys.length}）` : '' }}
+        </el-button>
+        <el-button :disabled="!cfgDirtyKeys.length" @click="discardCfgDrafts">取消</el-button>
+      </div>
+    </header>
 
     <div class="settings-body">
       <section v-show="active === 'overview'" class="sec">
-        <header class="sec-head">
-          <div>
-            <h2 class="sec-title">运行概览</h2>
-            <p class="sec-sub">服务状态、接入规模与媒体出流端口</p>
-          </div>
+        <div class="sec-bar">
+          <p class="sec-sub">
+            服务状态、接入规模与媒体出流端口
+          </p>
           <el-button text :icon="Refresh" :loading="loadingServer" @click="loadServer">
-            刷新
+          刷新
           </el-button>
-        </header>
+        </div>
 
         <!-- 读数条 -->
         <div class="kpi-grid">
@@ -127,12 +137,11 @@
       </section>
 
       <section v-show="active === 'service'" class="sec">
-        <header class="sec-head">
-          <div>
-            <h2 class="sec-title">服务运维</h2>
-            <p class="sec-sub">进程级重启与接口信息</p>
-          </div>
-        </header>
+        <div class="sec-bar">
+          <p class="sec-sub">
+            进程级重启与接口信息
+          </p>
+        </div>
 
         <div class="panel">
           <div class="panel-head">
@@ -177,28 +186,21 @@
       </section>
 
       <section v-show="active === 'config'" class="sec">
-        <header class="sec-head">
-          <div>
-            <h2 class="sec-title">
-              运行时配置
-              <HelpTip text="参数保存在数据库中，保存后立即生效且重启后保留。未改过的项使用 application.yml 的值；「恢复默认」会删除库中的覆盖值、回落 yml。端口、路径、数据库连接等影响进程装配的配置不在此处，需改 yml 并重启。" />
-            </h2>
-            <p class="sec-sub">保存即生效，无需重启</p>
-          </div>
-          <div class="sec-actions">
-            <el-tag v-if="dirtyCount > 0" size="small" effect="plain" type="warning">
-              {{ dirtyCount }} 项已自定义
-            </el-tag>
-            <el-button text :icon="Refresh" :loading="cfgLoading" @click="loadConfig">
-              刷新
-            </el-button>
-          </div>
-        </header>
+        <div class="sec-bar">
+          <p class="sec-sub">
+            保存即生效，无需重启
+            <HelpTip text="参数保存在数据库中，保存后立即生效且重启后保留。未改过的项使用 application.yml 的值；「恢复默认」会删除库中的覆盖值、回落 yml。端口、路径、数据库连接等影响进程装配的配置不在此处，需改 yml 并重启。" />
+          </p>
+        </div>
 
         <div v-for="g in cfgGroups" :key="g.key" class="panel">
+          <!--
+            组标题不再带「共 N 项」角标。
+            每组只有 2~3 项，这个数字提供不了任何决策信息，
+            反而像个通知数，让人以为组里还有没展开的内容。
+          -->
           <div class="panel-head">
             <span class="panel-title">{{ g.label }}</span>
-            <span class="count-pill">{{ cfgRowsOf(g.key).length }}</span>
           </div>
 
           <div class="cfg-list">
@@ -206,23 +208,38 @@
               v-for="row in cfgRowsOf(g.key)"
               :key="row.key"
               class="cfg-row"
-              :class="{ 'is-overridden': row.overridden }"
+              :class="{ 'is-overridden': row.overridden, 'is-dirty': isDirty(row) }"
             >
               <div class="cfg-name">
+                <!--
+                  「范围」和「默认值」不再平铺在标签下面。
+                  25 行配置每行都挂一行小字（范围 1 ~ 100000 毫秒 · 默认 60,000），
+                  等于把辅助信息当正文摆，一屏扫下去全是灰字。
+                  改成 hover 才出现的 tooltip：需要时能看到，不需要时不占视觉。
+                  「恢复默认」保留为行内链接 —— 它是可点操作，藏进 tooltip 就点不到了。
+                -->
                 <span class="cfg-label">
-                  {{ cfgLabel(row.key) }}
-                  <HelpTip :text="row.description" />
-                </span>
-                <span class="cfg-meta">
-                  <template v-if="row.type === 'INT' || row.type === 'LONG'">
-                    <span class="cfg-range" :class="{ 'is-bad': isInvalid(row) }">
-                      范围 {{ fmtNum(row.min) }} ~ {{ fmtNum(row.max) }} {{ cfgUnit(row.key) }}
-                    </span>
-                    <span class="cfg-sep">·</span>
-                  </template>
-                  <span class="cfg-default mono">
-                    默认 {{ defaultText(row) }}
-                  </span>
+                  <el-tooltip placement="top" :show-after="350">
+                    <template #content>
+                      <div class="cfg-tip">
+                        <div v-if="row.description">{{ row.description }}</div>
+                        <div v-if="row.type === 'INT' || row.type === 'LONG'" class="cfg-tip-row">
+                          取值范围 {{ fmtNum(row.min) }} ~ {{ fmtNum(row.max) }} {{ cfgUnit(row.key) }}
+                        </div>
+                        <div class="cfg-tip-row">默认值 {{ defaultText(row) }}{{ cfgUnit(row.key) }}</div>
+                      </div>
+                    </template>
+                    <span class="cfg-label-text">{{ cfgLabel(row.key) }}</span>
+                  </el-tooltip>
+                  <button
+                    v-if="row.overridden"
+                    type="button"
+                    class="cfg-reset"
+                    title="删除库中的自定义值，回落到 application.yml"
+                    @click="resetConfig(row)"
+                  >
+                    恢复默认
+                  </button>
                 </span>
               </div>
 
@@ -232,7 +249,6 @@
                   v-if="row.type === 'BOOLEAN'"
                   :model-value="isOn(row)"
                   class="cfg-switch"
-                  :loading="cfgSaving === row.key"
                   :aria-label="cfgLabel(row.key)"
                   active-text="开启"
                   inactive-text="关闭"
@@ -247,32 +263,12 @@
                   :type="isSecret(row.key) ? 'password' : 'text'"
                   :show-password="isSecret(row.key)"
                   :placeholder="row.defaultValue || '留空表示不启用'"
-                  @keyup.enter="saveConfig(row)"
                 >
                   <template v-if="cfgUnit(row.key)" #append>{{ cfgUnit(row.key) }}</template>
                 </el-input>
                 <div v-if="isInvalid(row)" class="cfg-error">
                   {{ outOfRangeMsg(row) }}
                 </div>
-              </div>
-
-              <div class="cfg-ops">
-                <el-button
-                  type="primary"
-                  size="small"
-                  :disabled="!canConfig || !isDirty(row) || isInvalid(row)"
-                  :loading="cfgSaving === row.key"
-                  @click="saveConfig(row)"
-                >
-                  保存
-                </el-button>
-                <el-button
-                  size="small"
-                  :disabled="!canConfig || !row.overridden"
-                  @click="resetConfig(row)"
-                >
-                  恢复默认
-                </el-button>
               </div>
             </div>
           </div>
@@ -282,19 +278,16 @@
       </section>
 
       <section v-show="active === 'acl'" class="sec">
-        <header class="sec-head">
-          <div>
-            <h2 class="sec-title">
-              接入控制
-              <HelpTip text="按来源决定谁可以注册。与「设备统一接入密码」是两道独立的闸门：密码回答「你是谁」，名单回答「这个来源许不许进」。检查发生在密码校验之前，所以黑名单里的设备即使密码正确也进不来 —— 这正是密码泄露后仍能拦住已知恶意来源的意义。保存后立即生效，无需重启；已注册的设备不受影响，要等下次注册才生效。" />
-            </h2>
-            <p class="sec-sub">按设备编码或 IP 限制注册来源</p>
-          </div>
+        <div class="sec-bar">
+          <p class="sec-sub">
+            按设备编码或 IP 限制注册来源
+            <HelpTip text="按来源决定谁可以注册。与「设备统一接入密码」是两道独立的闸门：密码回答「你是谁」，名单回答「这个来源许不许进」。检查发生在密码校验之前，所以黑名单里的设备即使密码正确也进不来 —— 这正是密码泄露后仍能拦住已知恶意来源的意义。保存后立即生效，无需重启；已注册的设备不受影响，要等下次注册才生效。" />
+          </p>
           <div class="acl-head-actions">
-            <el-button text :icon="Refresh" :loading="aclLoading" @click="loadAcl">刷新</el-button>
-            <el-button type="primary" :icon="Plus" :disabled="!canAcl" @click="openAclDialog">添加规则</el-button>
+          <el-button text :icon="Refresh" :loading="aclLoading" @click="loadAcl">刷新</el-button>
+          <el-button type="primary" :icon="Plus" :disabled="!canAcl" @click="openAclDialog">添加规则</el-button>
           </div>
-        </header>
+        </div>
 
         <!--
           判定顺序写在界面上而不是只放 tooltip：黑白名单语义容易凭直觉猜错
@@ -400,16 +393,13 @@
       </section>
 
       <section v-show="active === 'tls'" class="sec">
-        <header class="sec-head">
-          <div>
-            <h2 class="sec-title">
-              HTTPS 与国密
-              <HelpTip text="TLS 在 nginx 终结：本平台的标准部署是 nginx(公网) 反代 java(内网)，录像由 nginx 直读磁盘。因此这里做的是「校验证书 → 落盘 → 生成 nginx 配置片段 → nginx -t 语法校验 → reload」，校验不通过时不会 reload，站点保持原状。私钥只会单向写入，任何接口都不会读回。" />
-            </h2>
-            <p class="sec-sub">证书安装、续期与国密 35114 就绪度</p>
-          </div>
+        <div class="sec-bar">
+          <p class="sec-sub">
+            证书安装、续期与国密 35114 就绪度
+            <HelpTip text="TLS 在 nginx 终结：本平台的标准部署是 nginx(公网) 反代 java(内网)，录像由 nginx 直读磁盘。因此这里做的是「校验证书 → 落盘 → 生成 nginx 配置片段 → nginx -t 语法校验 → reload」，校验不通过时不会 reload，站点保持原状。私钥只会单向写入，任何接口都不会读回。" />
+          </p>
           <el-button text :icon="Refresh" :loading="tlsLoading" @click="loadTls">刷新</el-button>
-        </header>
+        </div>
 
         <div class="panel">
           <div class="panel-head">
@@ -687,16 +677,13 @@
       </section>
 
       <section v-show="active === 'storage'" class="sec">
-        <header class="sec-head">
-          <div>
-            <h2 class="sec-title">
-              对象存储
-              <HelpTip text="采用 S3 兼容协议（AWS SDK v2），一套配置覆盖阿里云 OSS、腾讯云 COS、MinIO、七牛 Kodo、AWS S3。需在 application.yml 配好 gb28181.oss.* 并重启；未启用时录像保存在本机磁盘。上传在数据库事务提交后异步触发，失败只记日志并把状态置为「上传失败」，本地文件保留。" />
-            </h2>
-            <p class="sec-sub">云端录像归档到 S3 兼容存储</p>
-          </div>
+        <div class="sec-bar">
+          <p class="sec-sub">
+            云端录像归档到 S3 兼容存储
+            <HelpTip text="采用 S3 兼容协议（AWS SDK v2），一套配置覆盖阿里云 OSS、腾讯云 COS、MinIO、七牛 Kodo、AWS S3。需在 application.yml 配好 gb28181.oss.* 并重启；未启用时录像保存在本机磁盘。上传在数据库事务提交后异步触发，失败只记日志并把状态置为「上传失败」，本地文件保留。" />
+          </p>
           <el-tag size="small" effect="plain" type="info">S3 兼容</el-tag>
-        </header>
+        </div>
 
         <div class="panel">
           <div class="panel-head">
@@ -834,37 +821,25 @@ const canRestart = computed(() => auth.can('system:restart'))
 /* ==================== 分区导航 ==================== */
 
 /** 图标用 markRaw 包：组件对象被转成响应式代理会带来无意义的依赖追踪开销（开发环境还告警）。 */
-const SECTIONS = [
-  { key: 'overview', label: '运行概览', icon: markRaw(Monitor), group: '状态与运维' },
-  { key: 'service', label: '服务运维', icon: markRaw(RefreshRight), group: '状态与运维' },
-  { key: 'config', label: '运行时配置', icon: markRaw(Setting), group: '接入与安全' },
-  { key: 'acl', label: '接入控制', icon: markRaw(Filter), group: '接入与安全' },
-  { key: 'tls', label: 'HTTPS 与国密', icon: markRaw(Key), group: '接入与安全' },
-  { key: 'storage', label: '对象存储', icon: markRaw(Cloudy), group: '媒体存储' }
-]
-
 /**
- * 左侧导航的渲染序列：在分组变化处插一条小标题。
+ * 分区定义，渲染成顶部横向页签。
  *
- * <p>七个分区平铺成一列时，看不出「哪些是看状态的、哪些是改接入的」；
- * 分组标题把六项切成 状态与运维 / 接入与安全 / 媒体存储 三段，
- * 找东西时先定位段、再看项，比逐个读标签快。
+ * <p>不再分「状态与运维 / 接入与安全 / 媒体存储」三组：那是竖排导航的产物 ——
+ * 一列六项平铺看不出主次才需要分组标题。横向页签只有六个，一眼看全，
+ * 再加小标题反而把页签条撑成两层。图标同理删掉：页签名已经足够，
+ * 六个图标只会让页签条变高、和全站的表格页签不一致。
  *
- * <p>「账号安全」已从本页移走（改密码、API 密钥是账号级的事），
+ * <p>「账号安全」不在这里（改密码、API 密钥是账号级的事），
  * 入口在右上角头像下拉里。
  */
-const NAV_ITEMS = computed(() => {
-  const out = []
-  let last = null
-  for (const section of SECTIONS) {
-    if (section.group && section.group !== last) {
-      out.push({ type: 'group', label: section.group })
-      last = section.group
-    }
-    out.push({ type: 'item', ...section })
-  }
-  return out
-})
+const SECTIONS = [
+  { key: 'overview', label: '运行概览' },
+  { key: 'service', label: '服务运维' },
+  { key: 'config', label: '运行时配置' },
+  { key: 'acl', label: '接入控制' },
+  { key: 'tls', label: 'HTTPS 与国密' },
+  { key: 'storage', label: '对象存储' }
+]
 
 const active = ref('overview')
 
@@ -1018,14 +993,17 @@ const cfgItems = ref([])
 /** 编辑中的草稿（key → 值），与 cfgItems 分离，避免未保存就被刷新覆盖。 */
 const cfgDraft = reactive({})
 
-/** 分组顺序固定而非按后端返回顺序，否则后端加一个配置项分组顺序就会跳变。 */
+/**
+ * 分组顺序固定而非按后端返回顺序，否则后端加一个配置项分组顺序就会跳变。
+ *
+ * <p>只有三组、共 7 项 —— 全是「业务决策」类：存储成本、合规要求、使用体验。
+ * 巡检间隔 / 对账间隔 / 采集节流 / 签名有效期 / 分片时长这类实现细节
+ * 由后端 {@code ConfigKeys.Def.ui()=false} 挡住，不会出现在这里。
+ */
 const CFG_GROUPS = [
-  { key: 'sip', label: '信令接入' },
-  { key: 'device', label: '设备接入与采集' },
-  { key: 'record', label: '录像与磁盘' },
-  { key: 'stream', label: '流与点播' },
-  { key: 'log', label: '日志清理' },
-  { key: 'data', label: '数据保留' }
+  { key: 'access', label: '接入与安全' },
+  { key: 'storage', label: '录像与存储' },
+  { key: 'retention', label: '数据保留' }
 ]
 
 const cfgGroups = computed(() => {
@@ -1037,40 +1015,26 @@ const cfgGroups = computed(() => {
   return [...known, ...extra]
 })
 
-/** 已自定义（覆盖了 application.yml）的项数。 */
-const dirtyCount = computed(() => cfgItems.value.filter((i) => i.overridden).length)
-
 function cfgRowsOf(group) {
   return cfgItems.value.filter((i) => i.group === group)
 }
 
-/** 后端只给 key 和长说明，标题由前端映射：说明会随实现变化，而「录像保留天数」应稳定。 */
+/**
+ * 配置项的中文名。
+ *
+ * <p>只收录界面暴露的 7 项（后端 {@code ConfigKeys.Def.ui()=true}）。
+ * 未收录时 {@code cfgLabel()} 回落到原始 key，例如 {@code record.max-second} ——
+ * 这种失败模式是「显眼」的，一眼能看出漏了中文名；
+ * 反过来（保留一堆隐藏项的中文名）只会积累死数据。
+ */
 const CFG_LABELS = {
   'sip.password': '设备统一接入密码',
   'device.offline-seconds': '设备离线判定阈值',
-  'device.offline-scan-interval-ms': '离线巡检间隔',
-  'device.auto-collect': '上线自动采集',
-  'device.collect-interval-seconds': '采集节流间隔',
-  'device.collect-device-info': '采集设备信息',
-  'device.collect-device-status': '采集设备状态',
   'record.retain-days': '录像保留天数',
   'record.disk-max-used-percent': '磁盘使用率上限',
   'record.keep-min-days': '磁盘告急时最少保留',
-  'record.max-second': '录像分片时长',
-  'record.purge-interval-ms': '录像清理间隔',
-  'record.keepalive-interval-ms': '云端录像保活间隔',
-  'record.reconcile-interval-ms': '录像对账间隔',
-  'record.url-sign-enabled': '录像地址签名校验',
-  'record.url-sign-ttl-seconds': '录像地址有效期',
-  'tls.port': 'HTTPS 监听端口',
-  'tls.auto-reload': '自动 reload nginx',
-  'log.oplog-retain-days': '操作日志保留天数',
-  'log.status-retain-days': '状态日志保留天数',
   'alarm.retain-days': '报警记录保留天数',
-  'position.retain-days': '移动位置保留天数',
-  'device.record-retain-days': '设备录像索引保留天数',
-  'stream.idle-reap-interval-ms': '空闲流回收间隔',
-  'stream.none-reader-delay-ms': '无人观看关流等待'
+  'log.oplog-retain-days': '操作日志保留天数'
 }
 
 function cfgLabel(key) {
@@ -1091,6 +1055,80 @@ function cfgUnit(key) {
 
 function isDirty(row) {
   return String(cfgDraft[row.key] ?? '').trim() !== String(row.value ?? '').trim()
+}
+
+/**
+ * 有未保存改动的配置项。
+ *
+ * <p>驱动两处：吸底操作栏的显示与「N 项待保存」计数、侧栏「运行时配置」上的角标。
+ * 原先是按 {@code row.overridden}（是否覆盖过 yml）计数，那是「已自定义项数」而非
+ * 「待保存项数」，用户改完值看到数字没变，会以为没生效。
+ */
+const cfgDirtyRows = computed(() => cfgItems.value.filter((r) => isDirty(r)))
+const cfgDirtyKeys = computed(() => cfgDirtyRows.value.map((r) => r.key))
+const cfgHasInvalid = computed(() => cfgDirtyRows.value.some((r) => isInvalid(r)))
+
+const cfgSavingAll = ref(false)
+
+/** 放弃全部未保存改动：草稿回填当前生效值。 */
+function discardCfgDrafts() {
+  for (const item of cfgItems.value) {
+    cfgDraft[item.key] = item.value
+  }
+}
+
+/**
+ * 保存全部改动。
+ *
+ * <p>走批量接口而不是逐行发请求：后端 save-batch 是「先整体校验再落库」，
+ * 任一项非法就全部拒绝。逐行发的话中途某项失败会让前面的已生效、
+ * 界面却提示「保存失败」，用户不知道到底存进去了哪些。
+ */
+async function saveAllConfig() {
+  const keys = cfgDirtyKeys.value
+  if (!keys.length) return
+  const bad = cfgDirtyRows.value.filter((r) => isInvalid(r))
+  if (bad.length) {
+    ElMessage.warning(`${cfgLabel(bad[0].key)}：${outOfRangeMsg(bad[0])}`)
+    return
+  }
+  const empty = cfgDirtyRows.value.filter(
+    (r) => !String(cfgDraft[r.key] ?? '').trim() && r.type !== 'STRING'
+  )
+  if (empty.length) {
+    ElMessage.warning(`${cfgLabel(empty[0].key)} 不能为空`)
+    return
+  }
+
+  /** key → 值；只提交真正改动过的项，未改的不碰（它们本就是 yml 兜底值）。 */
+  const payload = {}
+  for (const key of keys) {
+    payload[key] = String(cfgDraft[key] ?? '').trim()
+  }
+
+  cfgSavingAll.value = true
+  try {
+    const applied = await configApi.saveBatch(payload)
+    /*
+     * 用服务端返回值回填：后端会规范化值（布尔统一 true/false、
+     * 数值去掉前导零），不回填会出现「界面写 abc、实际生效 true」。
+     */
+    if (applied && typeof applied === 'object') {
+      for (const [key, value] of Object.entries(applied)) {
+        const idx = cfgItems.value.findIndex((i) => i.key === key)
+        if (idx >= 0) {
+          cfgItems.value[idx] = { ...cfgItems.value[idx], value, overridden: true }
+        }
+        cfgDraft[key] = value
+      }
+    }
+    ElMessage.success(`${keys.length} 项配置已生效`)
+  } catch (e) {
+    // 后端会带出具体是哪一项非法
+    ElMessage.error(e.message || '保存失败')
+  } finally {
+    cfgSavingAll.value = false
+  }
 }
 
 /**
@@ -1534,147 +1572,163 @@ onMounted(() => {
   loadAcl()
   loadTls()
   loadGm()
-  loadApiKey()
 })
 </script>
 
 <style scoped>
 /*
- * 左导航 + 右内容。左栏固定宽度且 sticky：设置项再多导航也始终可见，
- * 不用滚回顶部才能切分区。
+ * 顶部页签条 + 内容区。
+ *
+ * <p>sticky 而非 static：运行时有 25 个配置项、要滚两屏，滚下去之后
+ * 「确定」必须还在 —— 否则改完最后一项得滑回顶部才能保存。
+ * 底色与页面一致并加一层模糊，滚动时内容从下面穿过而不串行。
+ */
+/*
+ * 整页一张白色面板：页签条 + 内容同处一块白底。
+ *
+ * <p>原来是「页签浮在灰底、内容里再套白卡片」—— 顶部一条灰缝、中间又一条，
+ * 页面被切成三段；参考图把页签与内容放在同一张白卡里，读起来是一个整体。
+ * 也与站内列表页一致（都是一张 el-card 承载工具条 + 表格）。
+ *
+ * <p>模板上同时挂了 `page is-fill`：`.page.is-fill` 给 `flex:1`，
+ * 面板因此撑满内容区高度，与参考图里「白卡一路到底」一致；
+ * 内容短的时候也不会缩成一小块浮在灰底上。
+ *
+ * <p>不能给 .settings 加 overflow:hidden —— 那会让内部 position:sticky 的
+ * 页签条失去粘性（sticky 需要最近的滚动祖先，overflow 非 visible 就换成它自己）。
+ * 圆角靠顶部页签条自己带，视觉上等价。
  */
 .settings {
-  display: grid;
-  grid-template-columns: 196px minmax(0, 1fr);
-  gap: var(--sp-5);
-  align-items: start;
-}
-
-.settings-side {
-  position: sticky;
-  top: 0;
+  /*
+   * 必须是 flex 列容器。
+   *
+   * <p>本页挂了 `page is-fill`，而 main.css 里对铺满型页面有一条：
+   * `.el-scrollbar__view:has(> .grow > .main-content.page.is-fill) { height:100%; overflow:hidden }`
+   * —— 那是给表格页设计的（高度锁死、由表格内部滚动）。
+   * 本页内容不是表格、没有内部滚动容器，于是**整页一处都滚不动**：
+   * 运行时配置 25 项有 2700px 高，容器只有 590px，剩下的全被裁掉。
+   *
+   * <p>解法是让 `.settings-body` 自己成为滚动容器（见下）；
+   * 这里必须是 flex 列，`flex:1 + min-height:0` 才生效。
+   */
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
-  padding: var(--sp-3) 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  box-shadow: var(--sh-panel);
 }
 
-.side-head {
-  padding: 0 var(--sp-3) var(--sp-3);
-  border-bottom: 1px solid var(--line-soft);
-}
-
-.side-title {
-  font-size: var(--fs-lg);
-  font-weight: 600;
-  letter-spacing: -0.2px;
-  color: var(--text-primary);
-}
-
-.side-sub {
-  margin-top: 3px;
-  font-size: var(--fs-xs);
-  letter-spacing: -0.2px;
-  color: var(--ink-500);
-}
-
-.side-nav {
+/*
+ * 页签条：粘在内容区顶部，滚下去也能切分区 / 点确定。
+ *
+ * <p>白底 + 一条发丝下边框：粘住时下方内容从线下面穿过，不会串行；
+ * 未粘住时那条线与面板边缘重合，看不出多余的横线。
+ */
+/*
+ * 页签条 + 右上角操作。
+ *
+ * <p>不需要 sticky：它在 `.settings-body` 这个滚动容器**外面**，
+ * 内容滚动时它天然不动。之前写 sticky 是假设滚动发生在外层
+ * `.app-main`，但那条路走不通（见 `.settings` 的注释），
+ * 而且 sticky 的最近滚动祖先一旦是 overflow:hidden 就会失效。
+ */
+.settings-top {
+  flex: none;
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  /*
+   * 允许换行：页签条 + 确定/取消 一行放不下时，让操作按钮落到第二行。
+   *
+   * <p>不加 flex-wrap 时，页签条只能压到 504px 而内容需要 958px，
+   * 后半截页签被裁在可视区外（实测「接入控制」显示成「接入控…」），
+   * 而且横向滚动条被隐藏，用户根本不知道右边还有页签。
+   * 换行后第一行给页签、第二行给按钮，两者都完整可见。
+   */
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  min-height: 48px;
+  padding: 0 var(--sp-4);
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--line);
+  border-radius: var(--r-panel) var(--r-panel) 0 0;
+}
+
+/*
+ * 页签条。
+ *
+ * <p>`flex: 0 1 auto` + `min-width: min-content` —— 这两个是关键：
+ *  · 不 grow（0）—— 页签条只占自身内容宽度，剩下的交给 `space-between`
+ *    把「确定/取消」推到最右，与参考图一致（页签在左、按钮在右、中间留白）；
+ *    原来写 `flex: 1 1 auto` 会让页签条吃掉**全部**可用宽度，
+ *    按钮被挤到第二行（实测 655px 可用宽度下页签独占 655px、按钮换行）。
+ *  · 不 shrink 到裁切（min-content）—— 页签 `white-space: nowrap`，
+ *    min-content 就是「所有页签不换行时的自然宽度」，写到这个尺寸以下
+ *    父级 flex-wrap 才会触发，页面不会出现「后半截页签被裁掉」。
+ */
+.settings-tabs {
+  display: flex;
+  align-items: stretch;
   gap: 2px;
+  flex: 0 1 auto;
+  min-width: min-content;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
-/* 分区按钮：默认只有文字色；选中时左侧一道竖线 + 浅底 */
-/* 左侧导航的分组小标题：11px + 字距，和菜单项形成主次 */
-.side-group {
-  padding: var(--sp-3) var(--sp-3) 4px;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--ink-400);
-  letter-spacing: 0.12em;
+.settings-tabs::-webkit-scrollbar {
+  display: none;
 }
 
-.side-group:first-child {
-  padding-top: 0;
-}
-
-.side-item {
+/* 页签：内边距 12px 而不是 16px —— 六个页签能省下 48px，窄屏更容易排下 */
+.settings-tab {
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  height: 38px;
+  flex: none;
+  height: 48px;
   padding: 0 var(--sp-3);
-  border: none;
-  border-radius: var(--r-md);
+  border: 0;
+  border-bottom: 2px solid transparent;
   background: transparent;
-  /* ink-600 而非 text-secondary(ink-500)：左侧导航是主要入口，不能发灰 */
-  color: var(--ink-600);
   font-family: inherit;
-  font-size: var(--fs-sm);
-  text-align: left;
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-}
-
-.side-item:hover {
-  background: var(--bg-sunken);
-  color: var(--text-primary);
-}
-
-.side-item.is-active {
-  background: var(--bg-sunken);
-  color: var(--brand-500);
-  font-weight: 600;
-}
-
-.side-item.is-active::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 9px;
-  bottom: 9px;
-  width: 2px;
-  border-radius: 1px;
-  background: var(--brand-500);
-}
-
-.side-icon {
   font-size: var(--fs-md);
-  color: inherit;
-}
-
-.side-label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
+  color: var(--text-secondary);
   white-space: nowrap;
-  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: color 0.12s, border-color 0.12s;
 }
 
-/* 已自定义项数的角标 */
-.side-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 5px;
-  border-radius: var(--r-sm);
+.settings-tab:hover {
+  color: var(--accent-ink);
+}
+
+/*
+ * 当前页签：只加主色下划线，不再加粗。
+ * 全站其它页签（lay-tag）也不加粗；这里加粗会让页签条比正文重，
+ * 切页时文字宽度还会跳一下。
+ */
+.settings-tab.is-active {
+  color: var(--accent-ink);
+  border-bottom-color: var(--brand-500);
+}
+
+/* 有未保存改动时页签名后的小圆点：比数字角标轻，不喧宾夺主 */
+.tab-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  vertical-align: 6px;
   background: var(--warning-500);
-  color: #fff;
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  font-weight: 600;
+  border-radius: 50%;
 }
 
-.side-foot {
-  padding: var(--sp-2) var(--sp-3) 0;
-  border-top: 1px solid var(--line-soft);
-  font-size: var(--fs-xs);
-  color: var(--ink-500);
+.settings-actions {
+  display: flex;
+  gap: var(--sp-2);
+  flex-shrink: 0;
+  /* 推到行尾；换行到第二行时同样右对齐 */
+  margin-left: auto;
 }
 
 /*
@@ -1690,8 +1744,77 @@ onMounted(() => {
   color: var(--ink-500);
 }
 
+/* 内容区：整块留白由面板统一给，内部各段只靠 gap 分隔 */
+/*
+ * 内容区自己滚动。
+ *
+ * <p>`flex:1 + min-height:0 + overflow-y:auto` 三个一起才有滚动：
+ *  · flex:1    —— 吃掉页签条之外的全部高度
+ *  · min-height:0 —— flex 子项默认 `min-height:auto`，会被内容顶到原始高度，
+ *                    写 flex:1 也不收缩（这是最容易漏的一条）
+ *  · overflow-y:auto —— 内容超高时在这里滚，而不是被裁掉
+ *
+ * <p>页签条因此在滚动容器**外面**：滚到 2700px 处时「确定/取消」依然可见，
+ * 不需要 sticky，也就不会出现「sticky 在 overflow:hidden 祖先里失效」那类问题。
+ */
 .settings-body {
-  min-width: 0;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  /* 滚动到底时给最后一项留出与边框的间距，否则会贴着圆角 */
+  padding: var(--sp-5) var(--sp-4) var(--sp-6);
+  /* 部分浏览器（Safari）需要显式开启惯性滚动才顺滑 */
+  -webkit-overflow-scrolling: touch;
+}
+
+/*
+ * 面板扁平化：整页已经是白面板，内部再套白卡就成了「卡中卡」。
+ *
+ * <p>全局 `.panel`（main.css）是给「在彩色页面上独立成块」的场景用的，
+ * 自带白底 + 描边 + 圆角。放进本页的白面板里，两层白底叠在一起只有
+ * 一圈多余的边框和内缩的留白，看起来像套娃。
+ * 这里改成「只有一条上边框的分区」：靠线分段，不靠卡片。
+ */
+.settings-body :deep(.panel) {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line-soft);
+  border-radius: 0;
+}
+
+/* 第一个面板不要上边框：它上方就是小节标题，再加线是双线 */
+.settings-body .sec > .panel:first-of-type {
+  border-top: 0;
+}
+
+.settings-body :deep(.panel-head) {
+  height: 38px;
+  padding: 0;
+  background: transparent;
+}
+
+/*
+ * 二级分组标题。蓝色竖条从（已删除的）一级标题移到这里 ——
+ * 它本来就是「这一小段是一个独立主题」的锚点，而真正的二级分组
+ * 正是 panel（接入与安全 / 录像与存储 / 数据保留）。
+ * 一级分区不需要竖条：页签已经足够醒目。
+ */
+.settings-body :deep(.panel-title) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink-600);
+}
+
+.settings-body :deep(.panel-title)::before {
+  content: "";
+  flex: none;
+  width: 3px;
+  height: 13px;
+  background: var(--brand-500);
+  border-radius: 2px;
 }
 
 .sec {
@@ -1700,31 +1823,39 @@ onMounted(() => {
   gap: var(--sp-4);
 }
 
-.sec-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--sp-4);
-  padding-bottom: var(--sp-3);
-  border-bottom: 1px solid var(--line-soft);
-}
-
-.sec-title {
+/*
+ * 分区说明行：一行浅灰说明 + 右侧操作，无标题、无下边框。
+ *
+ * <p>标题已经由页签表达（主色文字 + 主色下划线），内容区再写一遍
+ * 「运行时配置」是纯重复 —— 6 个分区每个都有这个毛病，
+ * 加上那条下边框，等于每次切页签都先看到一条重复的横条。
+ * 这里只留信息量本身（这句说明页签给不了），操作按钮仍在右侧。
+ */
+.sec-bar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 0;
-  /* 与其他页面标题同一档（--fs-lg），不自成一套 19/22px，否则切页时标题会跳一下 */
-  font-size: var(--fs-lg);
-  font-weight: 600;
-  letter-spacing: -0.2px;
-  color: var(--text-primary);
+  justify-content: space-between;
+  gap: var(--sp-4);
+  min-height: 24px;
 }
 
+/*
+ * 小节标题 + 左侧主色竖条。
+ *
+ * <p>竖条是「这一段是一个主题」的锚点：内容区里既有 KPI、表格、表单，
+ * 不同主题之间靠一条 3px 主色竖条分隔，比加一层卡片或加粗大标题都轻，
+ * 也不会在深色主题下变脏（用的是主色变量，跟随主题色切换）。
+ */
+
+
 .sec-sub {
-  margin: 4px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
   font-size: var(--fs-xs);
-  color: var(--ink-500);
+  line-height: 1.6;
+  color: var(--text-tertiary);
 }
 
 .sec-actions {
@@ -1799,15 +1930,10 @@ onMounted(() => {
 
 /* 值：13px 但字重 600 + 主色，与标签拉开层次（同号不同重） */
 .info-value {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text-primary);
-  text-align: right;
-  overflow-wrap: anywhere;
+  word-break: break-all;
 }
 
 /* 复制按钮只在 hover 该行时出现，避免满屏小图标 */
@@ -1844,15 +1970,27 @@ onMounted(() => {
 }
 
 /*
- * 三栏网格（名称 / 输入框 / 操作）。用 grid 而不是 flex：flex 会被最长项撑开，
- * 每行输入框的起始位置就不再对齐。行高 72px：配置项是主操作对象，挤在一起反而更慢。
+ * 两栏网格（名称 / 输入框）。
+ *
+ * <p>原来是三栏（名称 / 输入框 / 操作按钮）。第三栏放的是每行都有的
+ * 「保存」「恢复默认」—— 25 行就是 50 个按钮，一屏里按钮比配置项还多，
+ * 读一列配置需要不断「跳」过按钮，这是本页「乱」的主要来源。
+ * 现在行内不再有按钮：保存集中到底部吸底栏，恢复默认降级为行内文字链接
+ * （且只对真正覆盖过 yml 的行显示）。
+ */
+/*
+ * 配置行：右对齐标签 + 字段，与参考图的表单排布一致。
+ *
+ * <p>标签右对齐、宽度固定 168px，字段左对齐并吃掉剩余宽度 ——
+ * 这样一列配置的输入框起始位置严格对齐，扫读时眼睛只需上下移动。
+ * 原来是「名称块在上、输入框在下」的两行式，25 行下来像一叠卡片而不是一张表。
  */
 .cfg-row {
   display: grid;
-  grid-template-columns: minmax(200px, 1fr) 240px auto;
+  grid-template-columns: 168px minmax(0, 420px);
   align-items: start;
-  gap: var(--sp-2) var(--sp-5);
-  padding: var(--sp-3) var(--sp-4);
+  gap: var(--sp-2) var(--sp-4);
+  padding: var(--sp-2) var(--sp-4);
   border-bottom: 1px solid var(--line-soft);
   transition: background 0.15s;
 }
@@ -1870,51 +2008,91 @@ onMounted(() => {
   box-shadow: inset 3px 0 0 var(--warning-500);
 }
 
+/*
+ * 有未保存改动的行：改用强调色竖线 + 极浅底色。
+ *
+ * <p>必须和 is-overridden 用**不同颜色**：两者语义不同 ——
+ * 橙线 =「这项已经不是 yml 的默认值」，蓝线 =「你刚改了但还没保存」。
+ * 同一色会让人分不清「改了没存」和「早就改过」。
+ */
+.cfg-row.is-dirty {
+  background: var(--brand-50);
+}
+
+.cfg-row.is-dirty.is-overridden {
+  box-shadow: inset 3px 0 0 var(--brand-500);
+}
+
+.cfg-row.is-dirty:not(.is-overridden) {
+  box-shadow: inset 3px 0 0 var(--brand-500);
+}
+
+/* 标签列：右对齐，与字段基线对齐；行高 32px 与输入框一致 */
+/*
+ * 标签列：右对齐、与输入框基线对齐。
+ * 行高 32px 与输入框一致，同行并排时文字正好落在输入框中线上。
+ */
 .cfg-name {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
   min-width: 0;
+  height: 32px;
 }
 
 /* --fs-sm + 600：字号与表格正文一致，靠字重和颜色在一屏十几个条目里立住 */
+/*
+ * 配置名。字重 500（与概览页 .info-label 一致），不用 600：
+ * 全页 25 个配置名全部加粗等于没有重点，而且与其它页的表单标签不是一套。
+ */
 .cfg-label {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  min-width: 0;
   font-size: var(--fs-sm);
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--text-primary);
-}
-
-/* 范围与默认值：--fs-xs，但用 ink-600（而非 tertiary 的 ink-400）——
-   它们是「要不要改」的判断依据，不该淡到看不见 */
-.cfg-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--fs-xs);
-  line-height: 1.5;
+  font-weight: 500;
   color: var(--ink-600);
+  text-align: right;
 }
 
-.cfg-range {
-  font-variant-numeric: tabular-nums;
+.cfg-label-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* 当前值越界时，范围提示同步变红（和输入框形成呼应） */
-.cfg-range.is-bad {
-  color: var(--danger-500);
-  font-weight: 600;
+
+/*
+ * 「恢复默认」文字链接。
+ *
+ * <p>降级为行内的 12px 文字而不是按钮：它是低频且不可逆的操作，
+ * 不该和「保存」同等分量地出现在每一行右侧。只有真正覆盖过 yml 的行才渲染。
+ */
+/*
+ * 「恢复默认」：只在覆盖过 yml 的行出现，做成 12px 的次级链接。
+ * 不做按钮、不加粗 —— 它是低频且不可逆的操作，不该和标签抢注意力。
+ */
+.cfg-reset {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--ink-400);
+  cursor: pointer;
 }
 
-.cfg-sep {
-  color: var(--ink-300);
+.cfg-reset:hover {
+  color: var(--accent-ink);
+  text-decoration: underline;
 }
 
-.cfg-default {
-  color: var(--ink-500);
+.cfg-reset:hover {
+  color: var(--accent-ink);
 }
 
 .cfg-field {
@@ -1934,19 +2112,21 @@ onMounted(() => {
   align-self: flex-start;
 }
 
-/* 输入值用等宽 + 600：数字是最需要「一眼读准」的内容。
-   字号不写死，继承全局 --el-font-size-base(14px)，与其他页输入框一致 */
+/*
+ * 输入值：等宽（数字要对齐、看准位数），但不再加粗 600。
+ * 等宽本身已把输入内容与标签区分开，再加粗 25 行会显得整页很重。
+ */
 .cfg-input :deep(.el-input__inner) {
   font-family: var(--mono);
-  font-weight: 600;
+  font-weight: 400;
   color: var(--text-primary);
 }
 
-/* 单位后缀：加深、加粗，避免被当成输入内容的一部分 */
+/* 单位后缀：与输入值同字重，避免「60,000 毫秒」里两个词轻重不一 */
 .cfg-input :deep(.el-input-group__append) {
   font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--ink-600);
+  font-weight: 400;
+  color: var(--ink-500);
 }
 
 /* 越界：红框 + 红字 */
@@ -1954,18 +2134,29 @@ onMounted(() => {
   box-shadow: 0 0 0 1px var(--danger-500) inset;
 }
 
+/*
+ * 配置项的 tooltip：说明 + 范围 + 默认值。
+ * 这几条原来平铺在标签下方，25 行下来满屏灰字；收进 tooltip 后
+ * 需要时 hover 就能看到，不需要时不占视觉。
+ */
+.cfg-tip {
+  max-width: 320px;
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+}
+
+.cfg-tip-row {
+  margin-top: 4px;
+  color: var(--el-color-white);
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
 .cfg-error {
   font-size: var(--fs-xs);
   font-weight: 500;
   line-height: 1.4;
   color: var(--danger-500);
-}
-
-.cfg-ops {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding-top: 2px;
 }
 
 .empty-hint {
@@ -2175,55 +2366,33 @@ onMounted(() => {
 }
 
 @media (max-width: 900px) {
-  .settings {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* 导航改成横向胶囊条，避免占掉半屏高度 */
-  .settings-side {
-    position: static;
-    padding: var(--sp-2) 0;
-  }
-
-  .side-head,
-  .side-foot {
-    display: none;
-  }
-
-  .side-nav {
-    flex-direction: row;
-    gap: var(--sp-1);
-    overflow-x: auto;
-    padding-bottom: 2px;
-  }
-
-  .side-item {
-    flex: 0 0 auto;
-    width: auto;
-    height: 32px;
-    border-radius: var(--r-md);
-  }
-
-  /* 横向排列时不画左侧竖线，改用底色区分 */
-  .side-item.is-active::before {
-    display: none;
-  }
-
   /*
-   * 配置行在 ≤900px 时也变单列。
+   * 窄屏：配置行改单列（标签在上、字段在下）。
    *
-   * <p>断点与上面侧栏一致，而不是更窄的 760px：实测 794px 时
-   * 三栏（200 + 240 + 按钮约 150 + 间距）已超出可用宽度，
-   * 「恢复默认」按钮被挤出可视区 —— 看不见的按钮等于没有。
+   * <p>标签列固定 168px + 字段 420px，加间距共约 610px；再窄时
+   * 两栏会被压缩到输入框只剩一百多像素，数字看不清。
    */
   .cfg-row {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--sp-2);
-    padding: var(--sp-3) var(--sp-4);
+    gap: 4px;
+    padding: var(--sp-2) var(--sp-4);
   }
 
-  .cfg-ops {
-    justify-content: flex-end;
+  /*
+   * 单列时标签改左对齐。
+   * 必须一并覆盖 justify-content —— 桌面版是 `flex-end`（把标签推到右侧
+   * 与输入框对齐），单列时不覆盖会让每个标签孤零零浮在右边。
+   * 高度也放回 auto：桌面版固定 32px 是为了与输入框中线对齐，单列不需要。
+   */
+  .cfg-name {
+    justify-content: flex-start;
+    align-items: center;
+    height: auto;
+  }
+
+  .cfg-label {
+    text-align: left;
   }
 }
+
 </style>

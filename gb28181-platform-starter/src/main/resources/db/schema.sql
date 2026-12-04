@@ -680,6 +680,10 @@ CREATE TABLE IF NOT EXISTS gb_operation_log (
 ALTER TABLE gb_operation_log ADD COLUMN IF NOT EXISTS operator VARCHAR(64);
 -- 请求参数（脱敏 + 截断）：审计要回答「谁把什么改成了什么」，只记 URL 不够
 ALTER TABLE gb_operation_log ADD COLUMN IF NOT EXISTS params VARCHAR(1024);
+-- 操作名称：写入时由 @Audit / @Operation.summary 解析并存库。
+-- 不在查询时按路径推断 —— 前缀推断分不清 /dahua/ptz/tour 与 /dahua/ptz/scan，
+-- 且接口下线后历史日志的名字会跟着变。历史行为 NULL，查询时回落推断。
+ALTER TABLE gb_operation_log ADD COLUMN IF NOT EXISTS operation_name VARCHAR(128);
 
 -- 老库升级：补充流传输的 TCP 被动/主动模式列
 -- CREATE TABLE IF NOT EXISTS 不会给已存在的表加列，缺这列时 MyBatis 查询会直接报
@@ -1071,6 +1075,7 @@ COMMENT ON COLUMN sa_token_store.updated_at IS '最近写入时间（排障用�
 -- -------------------- gb_operation_log --------------------
 COMMENT ON TABLE  gb_operation_log IS '操作日志：管理接口调用记录（方式/路径/远端/结果/用时）';
 COMMENT ON COLUMN gb_operation_log.method      IS '调用方式：HTTP_GET / HTTP_POST（SIP_* 预留）';
+COMMENT ON COLUMN gb_operation_log.operation_name IS '操作名称（中文，写入时由 @Audit / @Operation.summary 解析）';
 COMMENT ON COLUMN gb_operation_log.resource    IS '资源路径（如 /api/v1/device/remove）';
 COMMENT ON COLUMN gb_operation_log.remote_addr IS '远端地址（请求方 IP）';
 COMMENT ON COLUMN gb_operation_log.result      IS '结果：HTTP 状态码或异常类名';
