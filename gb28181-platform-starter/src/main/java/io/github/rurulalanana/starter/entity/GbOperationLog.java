@@ -26,6 +26,15 @@ public class GbOperationLog implements Serializable {
     /** 调用方式：HTTP_GET / HTTP_POST（SIP_* 为后续信令日志预留）。 */
     private String method;
 
+    /**
+     * 操作名称（中文，写入时由 {@code @Audit} 或 {@code @Operation.summary} 解析）。
+     *
+     * <p>存库而不是查询时推断：推断只能靠路径前缀猜，细粒度接口会被归成同一个名字，
+     * 且接口下线后历史日志的名字会跟着变。这里的值是写入那一刻的事实。
+     * 历史行（本列引入之前写入的）为空，查询时回落到 {@code operationNameOf(resource)}。
+     */
+    private String operationName;
+
     /** 资源路径（如 /api/v1/device/remove）。 */
     private String resource;
 

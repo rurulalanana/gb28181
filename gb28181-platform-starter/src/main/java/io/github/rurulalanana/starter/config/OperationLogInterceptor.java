@@ -1,13 +1,16 @@
 package io.github.rurulalanana.starter.config;
 
+import io.github.rurulalanana.starter.common.Audit;
 import io.github.rurulalanana.starter.entity.GbUser;
 import io.github.rurulalanana.starter.service.OperationLogService;
 import io.github.rurulalanana.starter.service.UserService;
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.util.Locale;
@@ -115,12 +118,46 @@ public class OperationLogInterceptor implements HandlerInterceptor {
                 paramsText = paramsText.substring(0, 1021) + "...";
             }
 
-            operationLogService.record(method, resource, remoteAddr, result, duration,
-                    operator(), paramsText);
+            operationLogService.record(method, resolveOperationName(handler), resource,
+                    remoteAddr, result, duration, operator(), paramsText);
         } catch (Exception e) {
             // 日志失败绝不影响请求
             log.debug("操作日志记录异常：{}", e.toString());
         }
+    }
+
+    /** 操作名长度上限，与 {@code gb_operation_log.operation_name} 的 VARCHAR(128) 对齐。 */
+    private static final int OPERATION_NAME_MAX = 128;
+
+    /**
+     * 从 Controller 方法上的注解解析操作名称。
+     *
+     * <p>顺序：{@code @Audit}（短名，人工指定）→ {@code @Operation.summary}
+     * （Swagger，工程内已 100% 覆盖）→ {@code null}（由查询侧回落到路径前缀推断）。
+     *
+     * <p>用注解而不是维护一张「路径 → 名字」映射表：映射表在另一个文件里，
+     * 新增接口时不写不报错，只会让列表显示 {@code —}。注解就在方法上方，
+     * 加减接口时必然看到。
+     */
+    private static String resolveOperationName(Object handler) {
+        if (!(handler instanceof HandlerMethod handlerMethod)) {
+            return null;
+        }
+        Audit audit = handlerMethod.getMethodAnnotation(Audit.class);
+        if (audit != null && !audit.value().isBlank()) {
+            return truncate(audit.value().trim());
+        }
+        Operation operation = handlerMethod.getMethodAnnotation(Operation.class);
+        if (operation != null && !operation.summary().isBlank()) {
+            return truncate(operation.summary().trim());
+        }
+        return null;
+    }
+
+    private static String truncate(String name) {
+        return name.length() <= OPERATION_NAME_MAX
+                ? name
+                : name.substring(0, OPERATION_NAME_MAX - 3) + "...";
     }
 
     /**
