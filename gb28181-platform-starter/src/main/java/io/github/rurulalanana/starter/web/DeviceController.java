@@ -4,6 +4,7 @@ import io.github.rurulalanana.starter.dto.DeviceRef;
 import cn.dev33.satoken.stp.StpUtil;
 import io.github.rurulalanana.starter.common.ApiResponse;
 import io.github.rurulalanana.starter.common.BizException;
+import io.github.rurulalanana.starter.common.IpRanges;
 import io.github.rurulalanana.starter.common.Numbers;
 import io.github.rurulalanana.starter.common.StreamIndex;
 import io.github.rurulalanana.starter.common.TimeFormats;
@@ -115,25 +116,42 @@ public class DeviceController {
     }
 
     /**
-     * 局域网搜索大华设备（{@code CLIENT_StartSearchDevices}）。
+     * 搜索大华设备。两种模式，由 {@code range} 决定：
      *
-     * <p><b>只在同一广播域有效</b>：跨三层网络收不到应答，这是协议决定的，
-     * 不是平台缺陷。跨网段请用「按 IP 录入」或让设备主动注册。
+     * <p><b>不给 range</b> —— 组播/广播（{@code CLIENT_StartSearchDevices}）。
+     * 快、无侵入，但<b>只在同一广播域有效</b>：跨三层网络收不到应答，
+     * 这是协议决定的，不是平台缺陷。
+     *
+     * <p><b>给 range</b> —— 逐个 IP 单播（{@code CLIENT_SearchDevicesByIPs}）。
+     * <b>可跨网段</b>，前提是路由可达且设备 SDK 端口（默认 37777）没被 ACL 拦。
+     * 代价是逐地址探测，所以限制了地址数量（见 {@link IpRanges#MAX_ADDRESSES}）。
+     *
+     * <p>支持 {@code 192.168.10.156} / {@code 192.168.10.1-192.168.10.254} /
+     * {@code 192.168.10.*} / {@code 192.168.10.0/24}，可逗号混写。
      *
      * <p>返回结果不落库 —— 发现到设备后还需要用户填账号密码，
      * 由前端调 {@code /adddahua} 完成纳管。
      *
      * @param localIp 本机网卡地址；不填由 SDK 自选（多网卡机器建议指定）
      * @param seconds 收集时长，默认 5 秒（太短会漏掉响应慢的设备）
+     * @param range   目标 IP 段；给了就走单播搜索，可跨网段
+     * @param port    只保留该 SDK 端口的设备；不填不过滤（大华默认 37777）
      */
-    @Operation(summary = "局域网搜索大华设备")
+    @Operation(summary = "搜索大华设备（不给 range 走组播，给 range 走单播可跨网段）")
     @GetMapping("/discover")
     public ApiResponse<java.util.List<DiscoveredDeviceVo>> discover(
             @RequestParam(required = false) String localIp,
-            @RequestParam(defaultValue = "5") Integer seconds) {
+            @RequestParam(defaultValue = "5") Integer seconds,
+            @RequestParam(required = false) String range,
+            @RequestParam(required = false) Integer port) {
         StpUtil.checkLogin();
         int wait = seconds == null ? 5 : Math.max(1, Math.min(30, seconds));
-        var found = dahuaCapability.discoverLan(localIp, wait * 1000L);
+        java.util.List<String> targets = IpRanges.parse(range);
+        int portFilter = port == null ? 0 : port;
+
+        var found = targets.isEmpty()
+                ? dahuaCapability.discoverLan(localIp, wait * 1000L)
+                : dahuaCapability.discoverByIps(targets, localIp, wait * 1000L, portFilter);
         java.util.List<DiscoveredDeviceVo> list = new java.util.ArrayList<>(found.size());
         for (var d : found) {
             DiscoveredDeviceVo vo = new DiscoveredDeviceVo();
@@ -147,8 +165,9 @@ public class DeviceController {
             vo.setManaged(deviceService.findDevice(d.serial()) != null);
             list.add(vo);
         }
-        log.info("局域网发现 {} 台大华设备（{} 秒，本机网卡 {}）", list.size(), wait,
-                localIp == null ? "自动" : localIp);
+        log.info("搜索到 {} 台大华设备（{} 秒，本机网卡 {}，模式 {}）", list.size(), wait,
+                localIp == null ? "自动" : localIp,
+                targets.isEmpty() ? "组播（仅同网段）" : "单播 " + targets.size() + " 个地址");
         return ApiResponse.ok(list);
     }
 

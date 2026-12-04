@@ -109,34 +109,9 @@ public final class DahuaExtAccess {
             return found;
         }
 
-        NetSDKLib.fSearchDevicesCB callback = (pDevNetInfo, pUserData) -> {
-            try {
-                NetSDKLib.DEVICE_NET_INFO_EX info = new NetSDKLib.DEVICE_NET_INFO_EX();
-                copyInto(info, pDevNetInfo);
-                // 大华的字符串字段是定长 GBK，未填满的部分是 0
-                String serial = text(info.szSerialNo);
-                if (serial.isEmpty()) {
-                    return;
-                }
-                synchronized (found) {
-                    for (Discovered d : found) {
-                        if (d.serial().equals(serial)) {
-                            return; // 同一台设备会重复应答，按 SN 去重
-                        }
-                    }
-                    found.add(new Discovered(
-                            text(info.szIP),
-                            info.nPort,
-                            info.nHttpPort & 0xFFFF,
-                            serial,
-                            text(info.szDetailType),
-                            text(info.szDevSoftVersion),
-                            info.wVideoInputCh & 0xFFFF));
-                }
-            } catch (Throwable ignored) {
-                // 回调线程里绝不能抛：JNA 会把异常吞掉并可能中断后续回调
-            }
-        };
+        // 解析逻辑与单播搜索共用 collect()，避免两处各写一份（改一处漏一处）
+        NetSDKLib.fSearchDevicesCB callback = (pDevNetInfo, pUserData) ->
+                collect(found, pDevNetInfo, 0);
 
         NetSDKLib.LLong handle = sdk.CLIENT_StartSearchDevices(callback, null, localIp);
         if (handle == null || handle.longValue() == 0) {
@@ -152,6 +127,127 @@ public final class DahuaExtAccess {
         }
         synchronized (found) {
             return new ArrayList<>(found);
+        }
+    }
+
+    /**
+     * 按 IP 列表逐个单播搜索（<b>可跨网段</b>）。
+     *
+     * <p>与 {@link #discoverLan} 的区别是协议层的：
+     * <ul>
+     *   <li>{@code discoverLan} 发组播/广播，报文出不了广播域 ——
+     *       本机 {@code 192.168.20.138} 搜不到 {@code 192.168.10.156}；</li>
+     *   <li>本方法发<b>单播</b>，逐个 IP 探活，所以只要路由可达、且设备
+     *       SDK 端口（默认 37777）没被 ACL 拦，就能搜到。</li>
+     * </ul>
+     *
+     * <p><b>为什么不做成「自动扫整段」</b>：一个 /24 是 254 个单播包，
+     * 一个 /16 是 65534 个 —— SDK 的结构体只装得下 256 个（实测
+     * {@code DEVICE_IP_SEARCH_INFO.szIPArr} 长度 256），且几千个包会让
+     * 搜索耗时到分钟级。所以由调用方给出具体列表，本方法只负责发出去。
+     *
+     * <p>本方法<b>阻塞</b> {@code timeoutMs}：SDK 内部等应答，没有可提前取消的句柄
+     * （与 {@code discoverLan} 不同，那个返回 handle 可以 {@code StopSearchDevices}）。
+     *
+     * @param ips       目标 IP 列表（IPv4 点分十进制）；空列表直接返回空结果
+     * @param localIp   本机用于发包的网卡地址；{@code null} 由 SDK 自选
+     * @param timeoutMs 等待应答时长
+     * @param sdkPort   只保留该 SDK 端口的设备；{@code <=0} 表示不按端口过滤
+     * @return 发现列表（可能为空，不返回 {@code null}）
+     * @throws DahuaSdkException 启动失败，或 IP 数量超过 SDK 上限
+     */
+    public List<Discovered> discoverByIps(List<String> ips, String localIp,
+                                          long timeoutMs, int sdkPort) {
+        NetSDKLib sdk = requireSdk();
+        if (ips == null || ips.isEmpty()) {
+            return List.of();
+        }
+        if (ips.size() > MAX_SEARCH_IPS) {
+            throw new DahuaSdkException(
+                    "单次最多搜索 " + MAX_SEARCH_IPS + " 个 IP，当前 " + ips.size() + " 个",
+                    "SDK 的 DEVICE_IP_SEARCH_INFO.szIPArr 只装得下 " + MAX_SEARCH_IPS + " 个地址");
+        }
+
+        List<Discovered> found = new ArrayList<>();
+        NetSDKLib.DEVICE_IP_SEARCH_INFO info = new NetSDKLib.DEVICE_IP_SEARCH_INFO();
+        NetSDKLib.DEVICE_IP[] arr = info.szIPArr;
+        if (arr == null || arr.length < ips.size()) {
+            throw new DahuaSdkException("SDK 结构体容量不足",
+                    "无法容纳 " + ips.size() + " 个 IP，实际容量 "
+                            + (arr == null ? 0 : arr.length));
+        }
+        for (int i = 0; i < ips.size(); i++) {
+            NetSDKLib.DEVICE_IP slot = arr[i];
+            // szIP 是 64 字节定长（为 IPv6 留的余量），未填满的部分必须是 0
+            java.util.Arrays.fill(slot.szIP, (byte) 0);
+            byte[] raw = ips.get(i).getBytes(StandardCharsets.US_ASCII);
+            System.arraycopy(raw, 0, slot.szIP, 0, Math.min(raw.length, slot.szIP.length - 1));
+            slot.write();
+        }
+        info.nIpNum = ips.size();
+        info.dwSize = info.size();
+        info.write();
+
+        /*
+         * 单播搜索的回调是 fSearchDevicesCBEx（比组播的多一个搜索句柄参数）。
+         * 收到的 DEVICE_NET_INFO_EX 与组播完全相同，所以解析逻辑复用 collect()。
+         */
+        NetSDKLib.fSearchDevicesCBEx callback = (handle, pDevNetInfo, pUserData) ->
+                collect(found, pDevNetInfo, sdkPort);
+
+        boolean ok = sdk.CLIENT_SearchDevicesByIPs(info, callback, null, localIp,
+                (int) Math.max(500L, timeoutMs));
+        if (!ok) {
+            throw new DahuaSdkException("按 IP 搜索启动失败",
+                    sdk.CLIENT_GetLastError(),
+                    "检查目标网段是否路由可达、设备 SDK 端口（默认 37777）是否放行");
+        }
+        synchronized (found) {
+            return new ArrayList<>(found);
+        }
+    }
+
+    /** {@code DEVICE_IP_SEARCH_INFO.szIPArr} 的容量（实测 SDK 3.061 为 256）。 */
+    public static final int MAX_SEARCH_IPS = 256;
+
+    /**
+     * 解析一条设备信息并去重收集（组播与单播共用）。
+     *
+     * <p>在回调线程里执行，<b>绝不能抛</b>：JNA 会吞掉异常并可能中断后续回调，
+     * 表现是「只搜到第一台」。
+     *
+     * @param portFilter 只保留该 SDK 端口的设备；{@code <=0} 不过滤
+     */
+    private static void collect(List<Discovered> found, Pointer pDevNetInfo, int portFilter) {
+        try {
+            NetSDKLib.DEVICE_NET_INFO_EX info = new NetSDKLib.DEVICE_NET_INFO_EX();
+            copyInto(info, pDevNetInfo);
+            // 大华的字符串字段是定长 GBK，未填满的部分是 0
+            String serial = text(info.szSerialNo);
+            if (serial.isEmpty()) {
+                return;
+            }
+            int port = info.nPort;
+            if (portFilter > 0 && port != portFilter) {
+                return;
+            }
+            synchronized (found) {
+                for (Discovered d : found) {
+                    if (d.serial().equals(serial)) {
+                        return; // 同一台设备会重复应答，按 SN 去重
+                    }
+                }
+                found.add(new Discovered(
+                        text(info.szIP),
+                        port,
+                        info.nHttpPort & 0xFFFF,
+                        serial,
+                        text(info.szDetailType),
+                        text(info.szDevSoftVersion),
+                        info.wVideoInputCh & 0xFFFF));
+            }
+        } catch (Throwable ignored) {
+            // 回调线程里绝不能抛，见方法注释
         }
     }
 

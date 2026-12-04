@@ -399,6 +399,27 @@ public class DahuaCapabilityService {
     }
 
     /**
+     * 按 IP 列表单播搜索（<b>可跨网段</b>）。
+     *
+     * <p>与 {@link #discoverLan} 的区别只在协议层：组播出不了广播域，
+     * 单播只要路由可达就能到。业务侧的取舍写在 {@code DeviceController#discover}。
+     *
+     * @param ips       目标地址（已由 {@code IpRanges} 解析成具体 IP）
+     * @param localIp   本机网卡地址；{@code null} 由 SDK 自选
+     * @param timeoutMs 等待应答时长
+     * @param sdkPort   只保留该 SDK 端口的设备；{@code <=0} 不过滤
+     * @return 发现列表（可能为空）
+     */
+    public List<DahuaExtAccess.Discovered> discoverByIps(List<String> ips, String localIp,
+                                                         long timeoutMs, int sdkPort) {
+        try {
+            return ext().discoverByIps(ips, localIp, timeoutMs, sdkPort);
+        } catch (DahuaSdkException e) {
+            throw translate("按 IP 段搜索设备", e);
+        }
+    }
+
+    /**
      * 登出并丢弃一台设备的 SDK 会话。
      *
      * <p><b>为什么删除设备前必须调它</b>：SDK 会话是平台主动握着的一条长连接，
