@@ -11,6 +11,7 @@ import io.github.rurulalanana.starter.common.CharsetFix;
 import io.github.rurulalanana.starter.common.Numbers;
 import io.github.rurulalanana.starter.common.Queries;
 import io.github.rurulalanana.starter.dto.DeviceRef;
+import io.github.rurulalanana.starter.entity.ChannelKey;
 import io.github.rurulalanana.starter.entity.GbChannel;
 import io.github.rurulalanana.starter.entity.GbDevice;
 import io.github.rurulalanana.starter.entity.GbDeviceRecord;
@@ -30,6 +31,9 @@ import org.w3c.dom.Element;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import io.github.rurulalanana.starter.dto.ChannelListQuery;
+import org.springframework.util.StringUtils;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -67,6 +71,22 @@ public class DeviceService {
                 .eq(GbDevice::getDeviceId, deviceId).last("limit 1"));
     }
 
+    /** 通道列表按当前页批量加载所属设备。只保留展示和码流判断所需的列。 */
+    public java.util.Map<String, GbDevice> channelDevices(Collection<String> deviceIds) {
+        List<String> ids = new ArrayList<>(cleanIds(deviceIds));
+        java.util.Map<String, GbDevice> result = new java.util.HashMap<>();
+        for (int start = 0; start < ids.size(); start += CHANNEL_LOOKUP_BATCH) {
+            List<String> batch = ids.subList(start, Math.min(start + CHANNEL_LOOKUP_BATCH, ids.size()));
+            for (GbDevice device : deviceMapper.selectList(Wrappers.<GbDevice>lambdaQuery()
+                    .select(GbDevice::getDeviceId, GbDevice::getName, GbDevice::getCustomName,
+                            GbDevice::getSource, GbDevice::getOnline)
+                    .in(GbDevice::getDeviceId, batch))) {
+                result.put(device.getDeviceId(), device);
+            }
+        }
+        return result;
+    }
+
     /**
      * 批量查设备名 —— 给「列表里每条都要显示设备名」的场景用。
      *
@@ -95,6 +115,20 @@ public class DeviceService {
         return out;
     }
 
+    /** 只读取流列表展示所需字段。禁止用裸通道号匹配其他设备。 */
+    public java.util.Map<ChannelKey, GbChannel> streamChannels(
+            Collection<ChannelKey> keys) {
+        var result = new java.util.HashMap<ChannelKey, GbChannel>();
+        var refs = keys.stream().distinct().toList();
+        for (int from = 0; from < refs.size(); from += CHANNEL_LOOKUP_BATCH) {
+            var batch = refs.subList(from, Math.min(from + CHANNEL_LOOKUP_BATCH, refs.size()));
+            for (GbChannel channel : channelMapper.streamChannels(batch)) {
+                result.put(new ChannelKey(channel.getDeviceId(), channel.getChannelId()), channel);
+            }
+        }
+        return result;
+    }
+
     /** 批量查通道名，理由同 {@link #deviceNames}。 */
     public java.util.Map<String, String> channelNames(Collection<String> channelIds) {
         java.util.Set<String> ids = cleanIds(channelIds);
@@ -105,8 +139,7 @@ public class DeviceService {
         for (GbChannel c : channelMapper.selectList(Wrappers.<GbChannel>lambdaQuery()
                 .in(GbChannel::getChannelId, ids))) {
             if (c != null && c.getChannelId() != null) {
-                // 同一通道编码可能出现在多台设备下：保留先到的那条，列表里只是展示用
-                out.putIfAbsent(c.getChannelId(), c.displayName());
+                out.put(c.getDeviceId() + "/" + c.getChannelId(), c.displayName());
             }
         }
         return out;
@@ -156,6 +189,44 @@ public class DeviceService {
         return device != null && Boolean.TRUE.equals(device.getOnline());
     }
 
+    public Page<GbChannel> pageChannels(ChannelListQuery query) {
+        var where = Wrappers.<GbChannel>lambdaQuery();
+        if (query.getOnline() != null) where.apply("coalesce(upper(status) = 'ON', false) = {0}", query.getOnline());
+        if (query.getShared() != null) where.apply("coalesce(shared, false) = {0}", query.getShared());
+        if (StringUtils.hasText(query.getSerial())) where.in(GbChannel::getDeviceId, csv(query.getSerial()));
+        if (StringUtils.hasText(query.getCode())) where.in(GbChannel::getChannelId, csv(query.getCode()));
+        if (StringUtils.hasText(query.getCivilcode())) where.eq(GbChannel::getCivilCode, query.getCivilcode());
+        if (StringUtils.hasText(query.getBlock())) where.eq(GbChannel::getBlock, query.getBlock());
+        if (StringUtils.hasText(query.getDirSerial())) where.eq(GbChannel::getParentId, query.getDirSerial());
+        if ("dir".equalsIgnoreCase(query.getChannelType())) where.ne(GbChannel::getParental, 0);
+        if (StringUtils.hasText(query.getQ())) {
+            // 保持字面子串语义，输入中的 % 和 _ 不是通配符。
+            where.apply("(strpos(lower(channel_id),lower({0})) > 0 OR strpos(lower(name),lower({0})) > 0 "
+                    + "OR strpos(lower(custom_name),lower({0})) > 0 OR strpos(lower(manufacturer),lower({0})) > 0 "
+                    + "OR strpos(lower(model),lower({0})) > 0 OR strpos(lower(address),lower({0})) > 0)", query.getQ().trim());
+        }
+        where.orderByAsc(GbChannel::getDeviceId, GbChannel::getChannelNo, GbChannel::getId);
+        // start 是任意偏移量，不要求整页对齐。
+        Page<GbChannel> page = new Page<>(1, query.size()) {
+            @Override public long offset() { return query.offset(); }
+        };
+        if (query.paged()) return channelMapper.selectPage(page, where);
+        List<GbChannel> rows = channelMapper.selectList(where);
+        page.setRecords(rows);
+        page.setTotal(rows.size());
+        return page;
+    }
+
+    private static List<String> csv(String input) {
+        return java.util.Arrays.stream(input.split(",", -1)).map(String::trim).distinct().toList();
+    }
+
+    public List<GbChannel> alwaysOnChannels() {
+        return channelMapper.selectList(Wrappers.<GbChannel>lambdaQuery()
+                .select(GbChannel::getDeviceId, GbChannel::getChannelId)
+                .eq(GbChannel::getOnDemand, false));
+    }
+
     public List<GbChannel> allChannels() {
         return channelMapper.selectList(Wrappers.<GbChannel>lambdaQuery()
                 .orderByAsc(GbChannel::getDeviceId)
@@ -170,8 +241,9 @@ public class DeviceService {
         if (channelId == null || channelId.isBlank()) {
             return null;
         }
-        return channelMapper.selectOne(Wrappers.<GbChannel>lambdaQuery()
-                .eq(GbChannel::getChannelId, channelId).last("limit 1"));
+        List<GbChannel> matches = channelMapper.selectList(Wrappers.<GbChannel>lambdaQuery()
+                .eq(GbChannel::getChannelId, channelId).last("limit 2"));
+        return matches.size() == 1 ? matches.getFirst() : null;
     }
 
     /**
@@ -191,7 +263,7 @@ public class DeviceService {
     }
 
     /**
-     * 批量按通道编码查询，返回 {@code 通道编码 → 通道}。
+     * 批量按通道编码查询，返回 {@code 设备编码/通道编码 → 通道}。
      *
      * <p><b>存在的意义是消除定时任务里的 N+1</b>：{@code PlatformScheduler#keepCloudRecordStreams}
      * 原来对每个在录通道调用一次 {@link #findChannel(String)}，
@@ -208,6 +280,7 @@ public class DeviceService {
         }
         java.util.List<String> ids = channelIds.stream()
                 .filter(id -> id != null && !id.isBlank())
+                .map(id -> id.substring(id.indexOf('/') + 1))
                 .distinct()
                 .toList();
         if (ids.isEmpty()) {
@@ -219,8 +292,7 @@ public class DeviceService {
                     Math.min(from + CHANNEL_LOOKUP_BATCH, ids.size()));
             for (GbChannel ch : channelMapper.selectList(Wrappers.<GbChannel>lambdaQuery()
                     .in(GbChannel::getChannelId, batch))) {
-                // 通道编码跨设备可重复：保留先查到的一条，与 findChannel 的 limit 1 语义一致
-                out.putIfAbsent(ch.getChannelId(), ch);
+                out.put(ch.getDeviceId() + "/" + ch.getChannelId(), ch);
             }
         }
         return out;
@@ -252,11 +324,14 @@ public class DeviceService {
      */
     public GbChannel resolveChannel(String serial, String code) {
         String id = DeviceRef.channelOf(serial, code);
-        GbChannel channel = findChannel(id);
-        if (channel != null) {
+        if (serial == null || serial.isBlank()) {
+            return null;
+        }
+        GbChannel channel = findChannel(serial, id);
+        if (channel != null || !serial.equals(id)) {
             return channel;
         }
-        // 设备直连场景：把设备自身当作通道
+        // 仅直连设备可把设备自身当作通道
         GbDevice device = findDevice(id);
         if (device == null) {
             return null;
@@ -891,25 +966,25 @@ public class DeviceService {
      */
     @Transactional
     public int resetStaleChannelStates() {
-        try {
-            List<GbDevice> all = allDevices();
-            List<String> offlineIds = all.stream()
-                    .filter(d -> !Boolean.TRUE.equals(d.getOnline()))
-                    .map(GbDevice::getDeviceId)
-                    .toList();
-            // 离线设备的通道置 OFF 并清空 stream_id；在线设备只清 stream_id
-            // （内存会话已随重启清空，该字段必然过期），不动 status
-            int off = channelMapper.resetByDeviceIds(offlineIds);
-            int cleared = channelMapper.clearStreamIdsByDeviceIds(
-                    all.stream().map(GbDevice::getDeviceId).toList());
-            if (off > 0 || cleared > 0) {
-                log.info("已收敛残留通道状态：{} 个离线设备通道置 OFF，{} 个通道清除 stream_id", off, cleared);
+        List<GbDevice> all = deviceMapper.selectList(Wrappers.<GbDevice>lambdaQuery()
+                .select(GbDevice::getDeviceId, GbDevice::getOnline));
+        int off = 0;
+        int cleared = 0;
+        for (int from = 0; from < all.size(); from += CHANNEL_LOOKUP_BATCH) {
+            List<GbDevice> batch = all.subList(from, Math.min(from + CHANNEL_LOOKUP_BATCH, all.size()));
+            List<String> offlineIds = new ArrayList<>();
+            List<String> onlineIds = new ArrayList<>();
+            for (GbDevice device : batch) {
+                (Boolean.TRUE.equals(device.getOnline()) ? onlineIds : offlineIds).add(device.getDeviceId());
             }
-            return off + cleared;
-        } catch (Exception e) {
-            log.warn("收敛残留通道状态失败（不影响启动）: {}", e.getMessage());
-            return 0;
+            // MyBatis 空 foreach 不产生括号，不能把空集合传给 IN。
+            if (!offlineIds.isEmpty()) off += channelMapper.resetByDeviceIds(offlineIds);
+            if (!onlineIds.isEmpty()) cleared += channelMapper.clearStreamIdsByDeviceIds(onlineIds);
         }
+        if (off > 0 || cleared > 0) {
+            log.info("已收敛残留通道状态：{} 个离线设备通道置 OFF，{} 个在线设备通道清除 stream_id", off, cleared);
+        }
+        return off + cleared;
     }
 
     @Transactional

@@ -19,6 +19,7 @@ import org.springframework.context.annotation.Configuration;
 public class MybatisPlusConfiguration {
 
     @Bean
+    @org.springframework.context.annotation.DependsOn("schemaInitializer")
     public MybatisPlusInterceptor mybatisPlusInterceptor() {
         MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
         // 分页插件（PostgreSQL）

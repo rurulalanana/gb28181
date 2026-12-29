@@ -259,17 +259,15 @@ public class DeviceController {
     @GetMapping("/channellist")
     public ApiResponse<ChannelListVo> channelList(ChannelListQuery query) {
         StpUtil.checkLogin();
-        List<GbChannel> all = deviceService.allChannels();
-        List<ChannelVo> filtered = new ArrayList<>();
-        for (GbChannel c : all) {
-            if (!matchChannel(c, query)) {
-                continue;
-            }
-            filtered.add(channelView(c));
-        }
+        var result = deviceService.pageChannels(query);
         ChannelListVo vo = new ChannelListVo();
-        vo.setChannelCount(filtered.size());
-        vo.setChannelList(query.slice(filtered));
+        vo.setChannelCount(Math.toIntExact(result.getTotal()));
+        List<GbChannel> page = result.getRecords();
+        Map<String, GbDevice> devices = deviceService.channelDevices(
+                page.stream().map(GbChannel::getDeviceId).toList());
+        vo.setChannelList(page.stream()
+                .map(c -> channelView(c, devices.get(c.getDeviceId())))
+                .toList());
         return ApiResponse.ok(vo);
     }
 
@@ -282,7 +280,7 @@ public class DeviceController {
         if (channel == null) {
             throw BizException.notFound("通道不存在：" + (code == null ? serial : code));
         }
-        return ApiResponse.ok(channelView(channel));
+        return ApiResponse.ok(channelView(channel, deviceService.findDevice(channel.getDeviceId())));
     }
 
     /** serial 为空时返回顶级设备节点；subfetch=false 只返回一层。 */
@@ -297,9 +295,11 @@ public class DeviceController {
         StpUtil.checkLogin();
         List<TreeNodeVo> nodes = new ArrayList<>();
         if (serial == null || serial.isBlank()) {
+            var byDevice = deviceService.allChannels().stream().collect(
+                    java.util.stream.Collectors.groupingBy(GbChannel::getDeviceId));
             // 顶级：设备节点
             for (GbDevice d : deviceService.allDevices()) {
-                List<GbChannel> channels = deviceService.channelsOf(d.getDeviceId());
+                List<GbChannel> channels = byDevice.getOrDefault(d.getDeviceId(), List.of());
                 List<TreeNodeVo> children = subfetch
                         ? TreeBuilder.build(d.getDeviceId(), channels) : null;
                 nodes.add(TreeBuilder.deviceNode(d.getDeviceId(), d.displayName(),
@@ -585,7 +585,7 @@ public class DeviceController {
                                             @RequestParam(value = "custom_id", required = false) String customId,
                                             @RequestParam(required = false) String description) {
         StpUtil.checkLogin();
-        GbChannel channel = requireChannel(code);
+        GbChannel channel = requireChannel(serial, code);
         channel.setCustomName(name);
         if (customId != null && !customId.isBlank()) {
             channel.setCustomId(customId);
@@ -625,7 +625,7 @@ public class DeviceController {
         if (ptzType != null && (ptzType < 0 || ptzType > 4)) {
             throw BizException.badRequest("ptz_type 只能是 0~4，收到：" + ptzType);
         }
-        GbChannel channel = requireChannel(code);
+        GbChannel channel = requireChannel(serial, code);
         channel.setPtzType(ptzType);
         deviceService.updateChannel(channel);
         return ApiResponse.ok();
@@ -641,7 +641,7 @@ public class DeviceController {
             @RequestParam(required = false) Double speed,
             @RequestParam(required = false) Double direction) {
         StpUtil.checkLogin();
-        GbChannel channel = requireChannel(code);
+        GbChannel channel = requireChannel(serial, code);
         if (longitude != null) {
             channel.setLongitude(java.math.BigDecimal.valueOf(longitude));
         }
@@ -668,7 +668,7 @@ public class DeviceController {
                                                 @RequestParam("k") String key,
                                                 @RequestParam(value = "v", required = false) String value) {
         StpUtil.checkLogin();
-        GbChannel channel = requireChannel(code);
+        GbChannel channel = requireChannel(serial, code);
         switch (key == null ? "" : key) {
             case "Name" -> channel.setName(value);
             case "Status" -> channel.setStatus(value);
@@ -701,7 +701,7 @@ public class DeviceController {
                                                 @RequestParam(value = "check_outputs", defaultValue = "true")
                                                 Boolean checkOutputs) {
         StpUtil.checkLogin();
-        GbChannel channel = requireChannel(code);
+        GbChannel channel = requireChannel(serial, code);
         channel.setOnDemand(ondemand);
         // 互斥：开按需直播必须同时关掉云端录像
         boolean turnedOffRecord = false;
@@ -711,10 +711,10 @@ public class DeviceController {
         }
         deviceService.updateChannel(channel);
         if (turnedOffRecord) {
-            recordPolicy.set(code, false);
+            recordPolicy.set(serial + "/" + code, false);
             try {
-                if (recordService.isRecording(code)) {
-                    recordService.stopCloudRecord(code);
+                if (!recordPolicy.isEnabled(serial + "/" + code) && recordService.isRecording(serial + "/" + code)) {
+                    recordService.stopCloudRecord(serial + "/" + code);
                 }
             } catch (Exception e) {
                 log.warn("开按需直播时停止录像失败（开关已关闭，下次流上下线自会停）: channel={} {}",
@@ -739,7 +739,7 @@ public class DeviceController {
                                                    @RequestParam String code,
                                                    @RequestParam(defaultValue = "false") Boolean cloudrecord) {
         StpUtil.checkLogin();
-        GbChannel channel = requireChannel(code);
+        GbChannel channel = requireChannel(serial, code);
         channel.setCloudRecord(cloudrecord);
         // 互斥：开云端录像必须关掉按需直播。两条路径都要兜住，
         // 否则结果取决于先开哪个（实测踩过）。
@@ -749,7 +749,7 @@ public class DeviceController {
             turnedOffOnDemand = true;
         }
         deviceService.updateChannel(channel);
-        recordPolicy.set(code, Boolean.TRUE.equals(cloudrecord));
+        recordPolicy.set(serial + "/" + code, Boolean.TRUE.equals(cloudrecord));
         if (turnedOffOnDemand) {
             log.info("通道 {} 开启云端录像，已同时关闭按需直播（两者互斥，改为常开推流）", code);
         }
@@ -764,8 +764,8 @@ public class DeviceController {
                 streamService.startLive(deviceId, code);
                 log.info("通道 {} 开启云端录像，已确保流在线（device={}，开录由流上线回调触发）",
                         code, deviceId);
-            } else if (recordService.isRecording(code)) {
-                recordService.stopCloudRecord(code);
+            } else if (!recordPolicy.isEnabled(serial + "/" + code) && recordService.isRecording(serial + "/" + code)) {
+                recordService.stopCloudRecord(serial + "/" + code);
                 log.info("通道 {} 已关闭录像并归档", code);
             }
         } catch (Exception e) {
@@ -781,7 +781,7 @@ public class DeviceController {
                                              @RequestParam String code,
                                              @RequestParam(defaultValue = "false") Boolean audio) {
         StpUtil.checkLogin();
-        GbChannel channel = requireChannel(code);
+        GbChannel channel = requireChannel(serial, code);
         channel.setAudio(audio);
         deviceService.updateChannel(channel);
         return ApiResponse.ok();
@@ -793,7 +793,7 @@ public class DeviceController {
                                               @RequestParam String code,
                                               @RequestParam(defaultValue = "false") Boolean shared) {
         StpUtil.checkLogin();
-        GbChannel channel = requireChannel(code);
+        GbChannel channel = requireChannel(serial, code);
         channel.setShared(shared);
         deviceService.updateChannel(channel);
         return ApiResponse.ok();
@@ -1023,66 +1023,17 @@ public class DeviceController {
 
     // ==================== 内部 ====================
 
-    private GbChannel requireChannel(String code) {
-        GbChannel channel = deviceService.findChannel(code);
-        if (channel == null) {
-            throw BizException.notFound("通道不存在：" + code);
-        }
-        return channel;
-    }
-
     /**
      * 按「设备编码 + 通道编码」精确定位通道。通道编码只在单设备内唯一，所有写操作都必须走
      * 这个方法：只按 code 查会改到别台设备的同号通道，且用户很难发现。
      */
     private GbChannel requireChannel(String serial, String code) {
+        if (!StringUtils.hasText(serial)) throw BizException.badRequest("缺少设备号");
         GbChannel channel = deviceService.findChannel(serial, code);
         if (channel == null) {
             throw BizException.notFound("通道不存在：" + serial + ":" + code);
         }
         return channel;
-    }
-
-    private boolean matchChannel(GbChannel c, ChannelListQuery query) {
-        if (query.getOnline() != null && !query.getOnline().equals(c.isOnline())) {
-            return false;
-        }
-        if (query.getShared() != null && !query.getShared().equals(Boolean.TRUE.equals(c.getShared()))) {
-            return false;
-        }
-        if (StringUtils.hasText(query.getSerial()) && !contains(query.getSerial(), c.getDeviceId())) {
-            return false;
-        }
-        if (StringUtils.hasText(query.getCode()) && !contains(query.getCode(), c.getChannelId())) {
-            return false;
-        }
-        if (StringUtils.hasText(query.getCivilcode()) && !query.getCivilcode().equals(c.getCivilCode())) {
-            return false;
-        }
-        if (StringUtils.hasText(query.getBlock()) && !query.getBlock().equals(c.getBlock())) {
-            return false;
-        }
-        if (StringUtils.hasText(query.getDirSerial()) && !query.getDirSerial().equals(c.getParentId())) {
-            return false;
-        }
-        if ("dir".equalsIgnoreCase(query.getChannelType())
-                && (c.getParental() == null || c.getParental() == 0)) {
-            return false;
-        }
-        return query.matches(c.getChannelId(), c.getName(), c.getCustomName(),
-                c.getManufacturer(), c.getModel(), c.getAddress());
-    }
-
-    private static boolean contains(String csv, String value) {
-        if (value == null) {
-            return false;
-        }
-        for (String part : csv.split(",")) {
-            if (part.trim().equals(value)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private DeviceVo deviceView(GbDevice d) {
@@ -1172,11 +1123,11 @@ public class DeviceController {
                 .supportsMultiStream(streamNumberList);
     }
 
-    private ChannelVo channelView(GbChannel c) {
+    private ChannelVo channelView(GbChannel c, GbDevice device) {
         ChannelVo vo = new ChannelVo();
         vo.setId(c.getChannelId());
         vo.setDeviceId(c.getDeviceId());
-        GbDevice device = deviceService.findDevice(c.getDeviceId());        vo.setDeviceName(device == null ? null : device.getName());
+        vo.setDeviceName(device == null ? null : device.getName());
         vo.setDeviceCustomName(device == null ? null : device.getCustomName());
         vo.setDeviceType("GB");
         vo.setSource(device == null || device.getSource() == null

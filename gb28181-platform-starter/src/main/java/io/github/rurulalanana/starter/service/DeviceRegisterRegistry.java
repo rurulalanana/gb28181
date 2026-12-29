@@ -2,10 +2,8 @@ package io.github.rurulalanana.starter.service;
 
 import io.github.rurulalanana.deviceaccess.DeviceKind;
 import io.github.rurulalanana.deviceaccess.DeviceRegisterTable;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
@@ -18,25 +16,13 @@ import java.util.Map;
  * <p>与 {@code DeviceControlResolver} 的区别：这里允许为空（没有主动注册的部署
  * 本来就不该有注册表），调用方需自行判空。
  */
-@Slf4j
 @Component
 public class DeviceRegisterRegistry {
 
-    private final Map<DeviceKind, DeviceRegisterTable> index = new EnumMap<>(DeviceKind.class);
+    private final Map<DeviceKind, DeviceRegisterTable> index;
 
     public DeviceRegisterRegistry(List<DeviceRegisterTable> tables) {
-        for (DeviceRegisterTable t : tables) {
-            if (t == null || t.kind() == null) {
-                continue;
-            }
-            if (index.putIfAbsent(t.kind(), t) != null) {
-                log.warn("接入方式 {} 存在多个注册表实现，已保留先注册的 {}",
-                        t.kind().code(), index.get(t.kind()).getClass().getSimpleName());
-            }
-        }
-        if (!index.isEmpty()) {
-            log.info("已注册的设备注册表: {}", index.keySet());
-        }
+        this.index = DeviceProviderIndex.build(DeviceRegisterTable.class, tables, DeviceRegisterTable::kind);
     }
 
     /** 取该接入方式的注册表；没有时返回 {@code null}。 */

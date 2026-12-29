@@ -62,8 +62,12 @@ public class HealthController {
 
         long t0 = System.nanoTime();
         try {
-            Integer one = jdbcTemplate.queryForObject("SELECT 1", Integer.class);
-            body.put("database", one != null && one == 1 ? "UP" : "DOWN");
+            Integer one = jdbcTemplate.queryForObject(
+                    "SELECT CASE WHEN to_regclass('gb_device') IS NOT NULL " +
+                    "AND to_regclass('gb_channel') IS NOT NULL AND to_regclass('gb_record') IS NOT NULL THEN 1 ELSE 0 END",
+                    Integer.class);
+            if (!Integer.valueOf(1).equals(one)) body.put("status", "DOWN");
+            body.put("database", body.get("status"));
         } catch (Exception e) {
             /*
              * 只回 DOWN + 异常类名，不回 message：

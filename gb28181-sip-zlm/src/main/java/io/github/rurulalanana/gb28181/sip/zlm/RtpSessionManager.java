@@ -87,6 +87,9 @@ public class RtpSessionManager {
      * 表现为「SSRC 未匹配到会话」、流名退化成十六进制。
      */
     private final Map<Long, RtpSession> bySsrc = new ConcurrentHashMap<>();
+    // 持锁只做分配和索引操作。清理 ZLM 残留源会触发 native 回调，不能在锁里做。
+    private final java.util.Set<String> opening = ConcurrentHashMap.newKeySet();
+    private final java.util.Set<Long> pendingSsrc = ConcurrentHashMap.newKeySet();
     /**
      * 「流上线事件先于会话登记到达」的暂存。
      *
@@ -300,7 +303,7 @@ public class RtpSessionManager {
      * 是两个独立会话，互不顶替；同时 {@code stop(device, channel)} 这类
      * 按裸通道的调用仍能命中直播会话（后缀为空，键不变）。
      */
-    static String sessionKey(String deviceId, String channelId, MediaType type) {
+    public static String sessionKey(String deviceId, String channelId, MediaType type) {
         return sessionKey(deviceId, channelId) + typeSuffix(type);
     }
 
@@ -380,7 +383,7 @@ public class RtpSessionManager {
      *
      * @param type     会话类型，决定 SDP 的 {@code s=} 与 SSRC 历史位
      * @param mediaUri 回放/下载的媒体标识（SDP {@code u=}）
-     * @param streamNumber 码流编号（GB/T 28181—2022 附录 G：SSRC 后 4 位）。
+     * @param streamNumber 码流编号。单端口模式按 SDP 属性选流，SSRC 保持唯一。
      *                     {@code -1} 表示自动 —— 用域内自增序号（2016 行为）；
      *                     {@code 0} 主码流、{@code 1} 子码流
      */
@@ -393,6 +396,44 @@ public class RtpSessionManager {
         // 会话键 = 设备编码 + 通道编码 + 类型后缀：通道编码跨设备会重复，不能单独作键；
         // 直播与回放/下载也必须是不同会话，否则互相顶替（见 typeSuffix 注释）。
         String sessionKey = sessionKey(device, channel, mediaType);
+        ZLMApi api = ZlmMediaServer.api();
+        boolean singlePort = mediaServer.isSinglePortMode();
+        boolean realtime = !mediaType.historical();
+        String ssrcFilter = normalizeSsrc(deviceSsrc);
+        Long alias = "0".equals(ssrcFilter) ? null : parseSsrc(ssrcFilter);
+        String ssrc;
+        if (singlePort) {
+            synchronized (bySsrc) {
+                RtpSession owner = alias == null ? null : bySsrc.get(alias);
+                if (alias != null && (pendingSsrc.contains(alias)
+                        || (owner != null && !sessionKey.equals(owner.getSessionKey())))) {
+                    throw new IllegalStateException("设备声明的 SSRC 已有其他会话使用");
+                }
+                ssrc = nextFreeSsrc(channel, realtime);
+                if (!opening.add(sessionKey)) throw new IllegalStateException("该通道正在建立会话");
+                pendingSsrc.add(parseSsrc(ssrc));
+                if (alias != null) pendingSsrc.add(alias);
+            }
+        } else {
+            ssrc = streamNumber >= 0 ? GbId.buildSsrc(channel, streamNumber, realtime)
+                    : nextFreeSsrc(channel, realtime);
+        }
+        try {
+            replaceExistingSession(sessionKey, device, channel, mediaType);
+            return createSession(channel, device, deviceSsrc, tcpMode, callId, mediaType,
+                    mediaUri, streamNumber, sessionKey, api, ssrc, ssrcFilter, singlePort);
+        } finally {
+            if (singlePort) {
+                synchronized (bySsrc) {
+                    opening.remove(sessionKey);
+                    pendingSsrc.remove(parseSsrc(ssrc));
+                    if (alias != null) pendingSsrc.remove(alias);
+                }
+            }
+        }
+    }
+
+    private void replaceExistingSession(String sessionKey, String device, String channel, MediaType mediaType) {
         RtpSession old = byChannel.get(sessionKey);
         if (old != null) {
             log.info("通道 {} 已有会话，先关闭旧会话: {}", sessionKey, old);
@@ -414,18 +455,11 @@ public class RtpSessionManager {
         if (stale > 0) {
             log.info("建立新会话前清理了 {} 个残留媒体源: key={}", stale, sessionKey);
         }
+    }
 
-        ZLMApi api = ZlmMediaServer.api();
-        // SSRC 首位：实时 0 / 历史 1（GB/T 28181 附录 G）；buildSsrc 第三个参数是 realtime
-        // 后 4 位：自动模式用域内自增序号；指定码流编号时用该编号
-        //（GB/T 28181—2022：后 4 位即码流编号，0 主码流 / 1 子码流）
-        boolean ssrcRealtime = !mediaType.historical();
-        String ssrc = streamNumber >= 0
-                ? GbId.buildSsrc(channel, streamNumber, ssrcRealtime)
-                : nextFreeSsrc(channel, ssrcRealtime);
-        String ssrcFilter = normalizeSsrc(deviceSsrc);
-
-        boolean singlePort = mediaServer.isSinglePortMode();
+    private RtpSession createSession(String channel, String device, String deviceSsrc,
+            int tcpMode, String callId, MediaType mediaType, String mediaUri, int streamNumber,
+            String sessionKey, ZLMApi api, String ssrc, String ssrcFilter, boolean singlePort) {
         MK_RTP_SERVER handle;
         int actualPort;
         IMKRtpServerDetachCallBack onDetach = null;
@@ -497,6 +531,7 @@ public class RtpSessionManager {
             api.mk_rtp_server_set_on_detach2(handle, onDetach, null, null);
         }
 
+        session.setStreamNumber(streamNumber);
         byChannel.put(sessionKey, session);
         byZlmKey.put(session.getZlmApp() + "/" + session.getStream(), session);
         if (singlePort) {
@@ -603,22 +638,23 @@ public class RtpSessionManager {
      * 按会话键关闭（{@code <设备编码>/<通道编码>}）。
      */
     public void closeByKey(String sessionKey) {
+        closeSession(byChannel.get(sessionKey));
+    }
+
+    /** 回调可能晚于同键重建，只能关闭触发回调的那一路。 */
+    public void closeSession(RtpSession session) {
+        if (session == null) return;
+        String sessionKey = session.getSessionKey();
         // 用条件删除：仅当映射仍指向本会话时才摘除。
         // 直接 remove 会把「键上已换成新会话」的场景一起清掉，
         // 那是重复点播崩溃的直接原因（native detach 回调竞争 → 访问违例）。
-        RtpSession session = byChannel.get(sessionKey);
-        if (session != null && !byChannel.remove(sessionKey, session)) {
+        if (!byChannel.remove(sessionKey, session)) {
             return; // 期间已被新会话替换，无需处理
         }
-        if (session != null) {
-            // 统一在此处通知设备：closeByKey 是所有主动关闭路径的汇聚点
-            // （stop / 无人观看 / open 顶替旧会话），补一次 BYE 才能让设备
-            // 真正停止推流，而不是继续往已释放的端口上推。
-            notifyTeardown(session);
-            unbindCallId(session);
-            unindexSession(session);
-            release(session);
-        }
+        notifyTeardown(session);
+        unbindCallId(session);
+        unindexSession(session);
+        release(session);
     }
 
     /**
@@ -637,13 +673,11 @@ public class RtpSessionManager {
      * 而且此时 Call-ID 尚未回填。这里只拆本地资源与索引。
      */
     public void abort(String sessionKey) {
-        RtpSession session = byChannel.get(sessionKey);
-        if (session != null && !byChannel.remove(sessionKey, session)) {
-            return; // 期间已被新会话替换，保留新的
-        }
-        if (session == null) {
-            return;
-        }
+        abortSession(byChannel.get(sessionKey));
+    }
+
+    void abortSession(RtpSession session) {
+        if (session == null || !byChannel.remove(session.getSessionKey(), session)) return;
         log.info("回滚未走通的会话（不通知设备）: {}", session);
         unbindCallId(session);
         unindexSession(session);
@@ -671,11 +705,9 @@ public class RtpSessionManager {
         if (key == null) {
             return;
         }
-        RtpSession prev = bySsrc.put(key, session);
+        RtpSession prev = bySsrc.putIfAbsent(key, session);
         if (prev != null && prev != session) {
-            // SSRC 回绕撞号：旧会话可能还活着，记一条便于排查
-            log.warn("SSRC {} 已登记给会话 {}，被 {} 覆盖", key, prev.getSessionKey(),
-                    session.getSessionKey());
+            throw new IllegalStateException("SSRC 已被占用");
         }
         // 同步墓碑：设备不认 BYE 时会话虽拆，SSRC 仍被沿用，靠它重新认领
         rememberSsrc(key, session);
@@ -723,13 +755,11 @@ public class RtpSessionManager {
         for (int i = 0; i < SSRC_SEQ_MAX; i++) {
             String candidate = GbId.buildSsrc(channel, nextSsrcSeq(), realtime);
             Long key = parseSsrc(candidate);
-            if (key == null || !bySsrc.containsKey(key)) {
+            if (key != null && !bySsrc.containsKey(key) && !pendingSsrc.contains(key)) {
                 return candidate;
             }
         }
-        // 10000 个编号全被占满：只能硬给一个，让上层按「SSRC 冲突」暴露出来
-        log.warn("SSRC 编号已全部被占用（{} 个），回退到直接分配", SSRC_SEQ_MAX);
-        return GbId.buildSsrc(channel, nextSsrcSeq(), realtime);
+        throw new IllegalStateException("该域的 SSRC 已全部占用");
     }
 
     /**
@@ -1080,7 +1110,12 @@ public class RtpSessionManager {
         if (existing != null && !RtpSession.CLOSED.equals(existing.getState())) {
             // 会话还在（并发重建等），只需补登记 SSRC，别动状态。
             // 直接写 bySsrc 而不用 registerSsrc：后者按十进制解析，传入十六进制串会被拒。
-            bySsrc.put(ssrc, existing);
+            synchronized (bySsrc) {
+                if (opening.contains(key) || pendingSsrc.contains(ssrc) || !key.equals(ssrcTombstone.get(ssrc))
+                        || byChannel.get(key) != existing) return null;
+                RtpSession owner = bySsrc.putIfAbsent(ssrc, existing);
+                if (owner != null && owner != existing) return null;
+            }
             rememberSsrc(ssrc, existing);
             return existing;
         }
@@ -1094,13 +1129,14 @@ public class RtpSessionManager {
                 mediaServer.getSinglePort(), type, null,
                 SINGLE_PORT_APP, ssrcHex);
         session.setState(RtpSession.ONLINE);
-        byChannel.put(key, session);
-        byZlmKey.put(session.getZlmApp() + "/" + session.getStream(), session);
-        // 按【数值】登记 SSRC 索引：resolveBySsrcName 走的是 hexSsrcToValue，
-        // 这里若直接传十六进制串，parseSsrc 会因「非十进制」拒绝登记，
-        // 导致 findByStream 的 SSRC 兜底失效 —— 表现为无人观看关不掉流、
-        // 录像找不到媒体源（实测两者同时出现）。
-        bySsrc.put(ssrc, session);
+        synchronized (bySsrc) {
+            if (opening.contains(key) || pendingSsrc.contains(ssrc) || !key.equals(ssrcTombstone.get(ssrc))
+                    || bySsrc.containsKey(ssrc) || byChannel.putIfAbsent(key, session) != null) {
+                return null;
+            }
+            bySsrc.put(ssrc, session);
+            byZlmKey.put(session.getZlmApp() + "/" + session.getStream(), session);
+        }
         // 同步墓碑：下次重启后仍能靠它重新认领
         rememberSsrc(ssrc, session);
         log.info("设备不认 BYE，已重新认领仍在推流的孤儿流: ssrc={} 通道={} zlmStream={}",

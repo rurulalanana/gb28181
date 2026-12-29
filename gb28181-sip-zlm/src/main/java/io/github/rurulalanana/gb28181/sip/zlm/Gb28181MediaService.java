@@ -474,7 +474,7 @@ public class Gb28181MediaService implements SipCallback {
      *
      * @param deviceId  设备编码（SIP 目标，必须全局唯一）
      * @param channelId 通道编码；{@code null} 或与设备编码相同表示点播设备自身
-     * @param streamNumber 码流编号（GB/T 28181—2022 附录 G：SSRC 后 4 位）。
+     * @param streamNumber 点播选流属性，单端口时 SSRC 另行分配。
      *                     {@code -1} 自动（域内自增序号）；{@code 0} 主码流、{@code 1} 子码流
      */
     public RtpSession play(String deviceId, String channelId, int streamNumber) {
@@ -483,6 +483,9 @@ public class Gb28181MediaService implements SipCallback {
                 MediaType.REALTIME, null, streamNumber);
         try {
             SdpMessage offer = buildAnswerSdp(session, false);
+            if (streamNumber >= 0) {
+                offer.streamNumber(streamNumber);
+            }
             // 标准 9.2：Request-URI / To / Subject 都要填「被点播的通道编码」，
             // 不能填设备编码 —— 设备会在自己的通道列表里找这个编码，
             // 找不到就静默丢弃（模拟器不校验，所以只有真实设备/下级平台会暴露）
@@ -495,7 +498,7 @@ public class Gb28181MediaService implements SipCallback {
             // INVITE 没发出去/被拒 → 会话永远不可能 ONLINE。
             // 必须回滚：留在索引里就是僵尸，后续按通道找会话会命中它，
             // 带着错误的 app/stream 长期占位，云端录像再也找不到媒体源。
-            sessionManager.abort(session.getSessionKey());
+            sessionManager.abortSession(session);
             throw e;
         }
     }
@@ -581,7 +584,7 @@ public class Gb28181MediaService implements SipCallback {
             return session;
         } catch (RuntimeException e) {
             // 同实时点播：INVITE 失败必须回滚，否则留下永不 ONLINE 的僵尸会话
-            sessionManager.abort(session.getSessionKey());
+            sessionManager.abortSession(session);
             throw e;
         }
     }
@@ -634,7 +637,7 @@ public class Gb28181MediaService implements SipCallback {
             return session;
         } catch (RuntimeException e) {
             // 同实时点播：INVITE 失败必须回滚，否则留下永不 ONLINE 的僵尸会话
-            sessionManager.abort(session.getSessionKey());
+            sessionManager.abortSession(session);
             throw e;
         }
     }
@@ -825,7 +828,8 @@ public class Gb28181MediaService implements SipCallback {
          * 表现为检测「卡住」（实测就是这个问题）。
          */
         StreamConsumerChecker checker = streamConsumerChecker;
-        if (checker != null) {
+        if (recordingService != null && recordingService.isRecording(session.getSessionKey())) return false;
+        if (checker != null && (session.getType() == null || !session.getType().historical())) {
             try {
                 if (checker.stillNeeded(session.getDeviceId(), session.getChannelId())) {
                     log.debug("无人观看但流仍被需要（视觉检测等），跳过关流: {}", session.getSessionKey());
@@ -845,7 +849,7 @@ public class Gb28181MediaService implements SipCallback {
         // 按会话键记（不是 SSRC，见 RtpSessionManager#markReaped 的说明）。
         sessionManager.markReaped(session.getSessionKey());
         // BYE 由 closeByKey 统一发送（见 teardownHook）
-        sessionManager.closeByKey(session.getSessionKey());
+        sessionManager.closeSession(session);
         return true;
     }
 

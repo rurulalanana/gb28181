@@ -119,11 +119,14 @@ public class RecordingService implements ZlmMediaServer.StreamListener,
      */
     private String[] resolveZlmCoordinates(String channelId) {
         if (sessionManager != null) {
-            RtpSession session = sessionManager.getByChannel(channelId);
+            RtpSession session = channelId.contains("/") ? sessionManager.getByKey(channelId)
+                    : sessionManager.getByChannel(channelId);
             if (session != null) {
                 return new String[]{session.getZlmApp(), session.getStream()};
             }
         }
+        // SDK 直接按设备/通道发布，无 SIP 会话。
+        if (channelId.contains("/")) return channelId.split("/", 2);
         // 退化：独占端口模式下 app=设备编码、stream=通道编码；
         // 单端口模式下这里拼不出正确流名，但会话缺失本身就意味着流不存在
         if (mediaServer != null && mediaServer.isSinglePortMode()) {
@@ -177,6 +180,18 @@ public class RecordingService implements ZlmMediaServer.StreamListener,
      * @return 录像条目；已在录制时返回既有条目
      */
     public Recording startRecording(String channelId) {
+        synchronized (recordLock(channelId)) {
+            return startLocked(channelId);
+        }
+    }
+
+    private final Object[] locks = java.util.stream.IntStream.range(0, 128).mapToObj(i -> new Object()).toArray();
+
+    private Object recordLock(String key) {
+        return locks[key.hashCode() & (locks.length - 1)];
+    }
+
+    private Recording startLocked(String channelId) {
         String existingId = activeByChannel.get(channelId);
         if (existingId != null) {
             Recording existing = index.get(existingId);
@@ -191,7 +206,7 @@ public class RecordingService implements ZlmMediaServer.StreamListener,
         }
         String app = coords[0];
         String stream = coords[1];
-        File dir = new File(props.getRecordRoot(), channelId);
+        File dir = new File(props.getRecordRoot(), recordingDirectory(channelId));
         if (!dir.exists() && !dir.mkdirs()) {
             throw new IllegalStateException("创建录像目录失败: " + dir);
         }
@@ -254,6 +269,12 @@ public class RecordingService implements ZlmMediaServer.StreamListener,
      */
     public Recording startRecordingStream(String recordKey, String app, String stream,
                                          int maxSecond) {
+        synchronized (recordLock(recordKey)) {
+            return startStreamLocked(recordKey, app, stream, maxSecond);
+        }
+    }
+
+    private Recording startStreamLocked(String recordKey, String app, String stream, int maxSecond) {
         String existingId = activeByChannel.get(recordKey);
         if (existingId != null) {
             Recording existing = index.get(existingId);
@@ -285,7 +306,25 @@ public class RecordingService implements ZlmMediaServer.StreamListener,
     }
 
     /** 目录名安全化：会话键里有 {@code /} 和 {@code _playback} 等字符。 */
-    private static String safeDir(String key) {
+    /** 复合键存成可逆的单层目录，保留旧的单通道目录。 */
+    public static String recordingDirectory(String key) {
+        if (key.matches("[a-zA-Z0-9_-]+")) return key;
+        return "live~" + java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(key.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    public static String recordingKey(String directory) {
+        if (!directory.startsWith("live~")) return directory;
+        try {
+            String key = new String(java.util.Base64.getUrlDecoder().decode(directory.substring(5)),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            return directory.equals(recordingDirectory(key)) ? key : null;
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    public static String safeDir(String key) {
         return key == null ? "unknown" : key.replaceAll("[^A-Za-z0-9_-]", "_");
     }
 
@@ -325,6 +364,12 @@ public class RecordingService implements ZlmMediaServer.StreamListener,
      * {@code RecordService#reconcileAutoRecordings} 周期性补登记。
      */
     public Recording stopRecording(String channelId, long finalizeTimeoutMs) {
+        synchronized (recordLock(channelId)) {
+            return stopLocked(channelId, finalizeTimeoutMs);
+        }
+    }
+
+    private Recording stopLocked(String channelId, long finalizeTimeoutMs) {
         String recordId = activeByChannel.remove(channelId);
         if (recordId == null) {
             return null;
@@ -629,7 +674,8 @@ public class RecordingService implements ZlmMediaServer.StreamListener,
             log.debug("流上线但未匹配到会话，跳过自动录像: {}/{}", app, stream);
             return;
         }
-        String channelId = session.getChannelId();
+        if (session.getType() != null && session.getType().historical()) return;
+        String channelId = session.getSessionKey();
         if (isRecording(channelId)) {
             return;
         }
@@ -650,7 +696,7 @@ public class RecordingService implements ZlmMediaServer.StreamListener,
     @Override
     public void onStreamOffline(String app, String stream) {
         RtpSession session = sessionManager == null ? null : sessionManager.resolve(app, stream);
-        String channelId = session == null ? null : session.getChannelId();
+        String channelId = session == null ? null : session.getSessionKey();
         if (channelId == null) {
             channelId = findRecordingChannelByStream(app, stream);
         }

@@ -235,4 +235,50 @@ public class ZlmMediaServerTest {
                 .recordRoot(System.getProperty("java.io.tmpdir") + "/gb28181-rec-test")
                 .build();
     }
+
+    @Test
+    public void singlePortSeparatesOwnersEvenWhenStreamIndexMatches() {
+        var props = MediaServerProperties.builder().mediaIp("127.0.0.1").rtpSinglePort(true)
+                .rtpSinglePortNumber(49336).httpPort(-1).rtmpPort(-1).rtspPort(-1).rtcPort(-1).build();
+        var server = new ZlmMediaServer(props);
+        server.start();
+        var manager = new RtpSessionManager(server, props);
+        try {
+            assertTrue(server.isSinglePortMode());
+            for (int index : new int[]{-1, 0, 1}) {
+                var first = manager.open("34020000001320000001", "34020000001110000001",
+                        null, 0, null, MediaType.REALTIME, null, index);
+                var second = manager.open("34020000001320000002", "34020000001110000001",
+                        null, 0, null, MediaType.REALTIME, null, index);
+                assertTrue(!first.getSsrc().equals(second.getSsrc()));
+                for (var session : java.util.List.of(first, second)) {
+                    assertTrue(index == session.getStreamNumber());
+                    assertTrue(session == manager.resolveBySsrcName(
+                            String.format("%08X", Long.parseLong(session.getSsrc()))));
+                }
+                try {
+                    manager.open(second.getChannelId(), second.getDeviceId(), first.getSsrc(),
+                            0, null, MediaType.REALTIME, null, index);
+                    org.junit.Assert.fail("conflicting alias accepted");
+                } catch (IllegalStateException expected) {
+                    assertTrue(manager.getByKey(second.getSessionKey()) == second);
+                }
+                manager.closeAll();
+            }
+        } finally {
+            manager.closeAll();
+            server.stop();
+        }
+    }
+
+    @Test
+    public void distinctRecordingFoldersRoundTrip() {
+        String a = RecordingService.recordingDirectory("a/1");
+        String b = RecordingService.recordingDirectory("b/1");
+        assertTrue(!a.equals(b) && !a.contains("/"));
+        assertTrue("a/1".equals(RecordingService.recordingKey(a)));
+        assertTrue("1".equals(RecordingService.recordingKey("1")));
+        assertTrue(RecordingService.recordingKey("live~!") == null);
+    }
+
 }

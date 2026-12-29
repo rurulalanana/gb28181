@@ -225,11 +225,31 @@ CREATE TABLE IF NOT EXISTS gb_record_plan (
 CREATE TABLE IF NOT EXISTS gb_record_plan_channel (
     id         BIGSERIAL PRIMARY KEY,
     plan_id    VARCHAR(64)  NOT NULL,
-    device_id  VARCHAR(20),
-    channel_id VARCHAR(20)  NOT NULL,
-    create_time TIMESTAMP   DEFAULT NOW(),
-    UNIQUE (plan_id, channel_id)
+    device_id  VARCHAR(64),
+    channel_id VARCHAR(64)  NOT NULL,
+    create_time TIMESTAMP   DEFAULT NOW()
 );
+ALTER TABLE gb_record_plan_channel DROP CONSTRAINT IF EXISTS gb_record_plan_channel_plan_id_channel_id_key;
+ALTER TABLE gb_record_plan_channel ALTER COLUMN device_id TYPE VARCHAR(64);
+ALTER TABLE gb_record_plan_channel ALTER COLUMN channel_id TYPE VARCHAR(64);
+DO $migration$
+BEGIN
+  IF to_regclass('uq_record_plan_device_channel') IS NULL THEN
+    -- 老版允许只填写通道号。只补齐唯一可确定的设备，歧义行保留待人工重新关联。
+    UPDATE gb_record_plan_channel p SET device_id = c.device_id
+    FROM (SELECT channel_id, min(device_id) AS device_id FROM gb_channel
+          GROUP BY channel_id HAVING count(DISTINCT device_id) = 1) c
+    WHERE p.channel_id = c.channel_id AND (p.device_id IS NULL OR p.device_id = '' OR p.device_id = p.channel_id)
+      AND p.device_id IS DISTINCT FROM c.device_id
+      AND NOT EXISTS (SELECT 1 FROM gb_record_plan_channel x WHERE x.plan_id = p.plan_id
+                      AND x.device_id = c.device_id AND x.channel_id = c.channel_id);
+  END IF;
+END
+$migration$;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_record_plan_device_channel
+    ON gb_record_plan_channel (plan_id, device_id, channel_id);
+CREATE INDEX IF NOT EXISTS idx_gb_record_device_channel_time
+    ON gb_record (device_id, channel_id, start_time DESC);
 CREATE INDEX IF NOT EXISTS idx_gb_record_plan_channel_plan
     ON gb_record_plan_channel (plan_id);
 CREATE INDEX IF NOT EXISTS idx_gb_record_plan_channel_channel

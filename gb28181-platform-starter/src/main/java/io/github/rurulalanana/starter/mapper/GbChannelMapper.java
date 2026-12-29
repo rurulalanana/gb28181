@@ -1,15 +1,32 @@
 package io.github.rurulalanana.starter.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import io.github.rurulalanana.starter.entity.ChannelKey;
 import io.github.rurulalanana.starter.entity.GbChannel;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Update;
+import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
 
 @Mapper
 public interface GbChannelMapper extends BaseMapper<GbChannel> {
+
+    /** 用复合键查通道，避免同号设备把一次分页查询放大成全表读取。 */
+    @Select("""
+            <script>
+            SELECT c.device_id, c.channel_id, c.name, c.custom_name, c.ptz_type
+            FROM gb_channel c JOIN (VALUES
+            <foreach collection="keys" item="key" separator=",">
+                (#{key.deviceId}, #{key.channelId})
+            </foreach>
+            ) AS requested(device_id, channel_id)
+            ON c.device_id = requested.device_id AND c.channel_id = requested.channel_id
+            </script>
+            """)
+    List<GbChannel> streamChannels(@Param("keys") List<ChannelKey> keys);
+
 
     /**
      * 刷新某设备下所有通道的状态（单条 UPDATE）。注册/心跳/离线巡检都会调用，

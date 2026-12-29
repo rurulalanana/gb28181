@@ -24,7 +24,7 @@ import static org.junit.Assert.assertTrue;
  * ZLMediaKit 收流）全流程。
  *
  * <p>流程：REGISTER → INVITE(Play) → 断言 200 OK 且 SDP 端口与 ZLM RTP 会话端口一致
- * → ACK → BYE → 断言会话释放。另验证回放 INVITE 被 488 拒绝。
+ * → ACK → BYE → 断言会话释放。另验证注册后的回放、下载及未注册时的拒绝响应。
  */
 public class Gb28181MediaPlatformE2ETest {
 
@@ -123,6 +123,8 @@ public class Gb28181MediaPlatformE2ETest {
 
         Device device = new Device(CAMERA_ID, PLATFORM_ID, SIP_PORT);
         try {
+            String registration = device.register();
+            assertTrue(firstLine(registration), registration.startsWith("SIP/2.0 200"));
             String sdpOffer = "v=0\r\n"
                     + "o=" + CAMERA_ID + " 0 0 IN IP4 127.0.0.1\r\n"
                     + "s=Playback\r\n"
@@ -143,7 +145,7 @@ public class Gb28181MediaPlatformE2ETest {
             assertTrue("应答 SDP 应含 10 位 SSRC: " + answerSdp, y.find());
             assertEquals("回放 SSRC 首位应为历史位 1", '1', y.group(1).charAt(0));
 
-            RtpSession session = platform.sessionManager().getByChannel(CAMERA_ID);
+            RtpSession session = platform.sessionManager().getByChannel(CAMERA_ID, CAMERA_ID, MediaType.PLAYBACK);
             assertNotNull("回放会话应建立", session);
             assertEquals(MediaType.PLAYBACK, session.getType());
             assertEquals("media/record/ch01_0001.mp4", session.getMediaUri());
@@ -160,6 +162,8 @@ public class Gb28181MediaPlatformE2ETest {
 
         Device device = new Device(CAMERA_ID, PLATFORM_ID, SIP_PORT);
         try {
+            String registration = device.register();
+            assertTrue(firstLine(registration), registration.startsWith("SIP/2.0 200"));
             String sdpOffer = "v=0\r\n"
                     + "o=" + CAMERA_ID + " 0 0 IN IP4 127.0.0.1\r\n"
                     + "s=Download\r\n"
@@ -175,11 +179,27 @@ public class Gb28181MediaPlatformE2ETest {
             assertTrue("应答 SDP 应携带 u= 文件路径: " + answerSdp,
                     answerSdp.contains("u=media/record/ch01_0001.mp4"));
 
-            RtpSession session = platform.sessionManager().getByChannel(CAMERA_ID);
+            RtpSession session = platform.sessionManager().getByChannel(CAMERA_ID, CAMERA_ID, MediaType.DOWNLOAD);
             assertNotNull("下载会话应建立", session);
             assertEquals(MediaType.DOWNLOAD, session.getType());
         } finally {
             device.close();
+            platform.stop();
+        }
+    }
+
+    @Test
+    public void 未注册设备的回放请求应被拒绝() throws Exception {
+        Gb28181MediaPlatform platform = newGb28181MediaPlatform();
+        platform.start();
+        try (Device device = new Device(CAMERA_ID, PLATFORM_ID, SIP_PORT)) {
+            String response = device.invite("v=0\r\no=" + CAMERA_ID + " 0 0 IN IP4 127.0.0.1\r\n"
+                    + "s=Playback\r\nu=media/record/ch01_0001.mp4\r\nc=IN IP4 127.0.0.1\r\n"
+                    + "t=1791770400 1791774000\r\nm=video 40000 RTP/AVP 96\r\na=rtpmap:96 PS/90000\r\n");
+            assertTrue(firstLine(response), response.startsWith("SIP/2.0 403"));
+            org.junit.Assert.assertNull(platform.sessionManager()
+                    .getByChannel(CAMERA_ID, CAMERA_ID, MediaType.PLAYBACK));
+        } finally {
             platform.stop();
         }
     }

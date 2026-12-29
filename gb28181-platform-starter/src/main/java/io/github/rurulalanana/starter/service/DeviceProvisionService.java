@@ -254,6 +254,15 @@ public class DeviceProvisionService {
         if (!ctx.connectable()) {
             return false;
         }
+        // 主动注册重连期间不要反向登录 NAT 后的档案地址。
+        if (ctx.connectMode() == ConnectMode.CLIENT) {
+            if (registeredSerials.contains(deviceId)) {
+                if (!cannotJudgeOffline(device, ctx)) deviceService.setDeviceAndChannelsStatus(deviceId, false);
+                return false;
+            }
+            ProbeFailure last = failures.get(deviceId);
+            if (last != null && System.nanoTime() - last.nextAttempt() < 0) return false;
+        }
         boolean online;
         try {
             online = provider.probe(ctx);
@@ -263,8 +272,12 @@ public class DeviceProvisionService {
             online = false;
         }
         if (online) {
+            failures.remove(deviceId);
             deviceService.setDeviceAndChannelsStatus(deviceId, true);
             return true;
+        }
+        if (ctx.connectMode() == ConnectMode.CLIENT && !registeredSerials.contains(deviceId)) {
+            failures.compute(deviceId, (key, old) -> ProbeFailure.next(old, System.nanoTime()));
         }
         if (!cannotJudgeOffline(device, ctx)) {
             // 这个观察点看不到它，且证据足以判定离线（纯局域网直连部署）
@@ -359,6 +372,16 @@ public class DeviceProvisionService {
      */
     private static final long STALE_AFTER_SECONDS = 300L;
 
+    // 仅限制定时直连探测，手动刷新和设备注册不受影响。
+    private final java.util.Map<String, ProbeFailure> failures = new java.util.concurrent.ConcurrentHashMap<>();
+
+    record ProbeFailure(int seconds, long nextAttempt) {
+        static ProbeFailure next(ProbeFailure previous, long now) {
+            int seconds = previous == null ? 60 : Math.min(300, previous.seconds * 2);
+            return new ProbeFailure(seconds, now + java.util.concurrent.TimeUnit.SECONDS.toNanos(seconds));
+        }
+    }
+
     /**
      * 设备记录 → 接入上下文。
      *
@@ -420,6 +443,7 @@ public class DeviceProvisionService {
     public void noteRegistered(String serial) {
         if (serial != null && !serial.isBlank()) {
             registeredSerials.add(serial);
+            failures.remove(serial);
         }
     }
 
@@ -444,9 +468,13 @@ public class DeviceProvisionService {
      * 未知值按国标处理（与 {@code DeviceKind.of} 一致），所以这里只取明确属于 SDK 的。
      */
     public java.util.List<String> sdkDeviceIds() {
-        return deviceMapper.selectList(Wrappers.<GbDevice>lambdaQuery()
+        var ids = deviceMapper.selectList(Wrappers.<GbDevice>lambdaQuery()
                         .select(GbDevice::getDeviceId)
                         .apply("lower(trim(coalesce(source, ''))) in ('dahua', 'netsdk')"))
                 .stream().map(GbDevice::getDeviceId).toList();
+        var known = new java.util.HashSet<>(ids);
+        failures.keySet().retainAll(known);
+        registeredSerials.retainAll(known);
+        return ids;
     }
 }

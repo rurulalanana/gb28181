@@ -295,4 +295,32 @@ class VisionPipelineTest {
         assertTrue(ev.count() >= 1, "事件要带上检测框");
         assertTrue(ev.firedAt() >= ev.triggeredAt());
     }
+
+    @Test
+    void oneWorkerServesSeveralSourcesAndIgnoresDetachedFrames() throws Exception {
+        var callbacks = new java.util.HashMap<String, java.util.function.Consumer<Frame>>();
+        var received = new java.util.concurrent.LinkedBlockingQueue<String>();
+        try (var pipeline = new VisionPipeline(new FakeDetector(),
+                new PipelineConfig(50, 4, 1, 0.5f, 1, 0L),
+                (id, f, result) -> received.add(id), new Roi(List.of()))) {
+            var handles = new java.util.ArrayList<AutoCloseable>();
+            for (String id : List.of("a", "b", "c")) {
+                handles.add(pipeline.attach(new FrameSource() {
+                    public String sourceId() { return id; }
+                    public AutoCloseable start(java.util.function.Consumer<Frame> accept) {
+                        callbacks.put(id, accept);
+                        return () -> {};
+                    }
+                }));
+            }
+            callbacks.get("b").accept(frame("b"));
+            assertEquals("b", received.poll(2, TimeUnit.SECONDS));
+            handles.get(1).close();
+            callbacks.get("b").accept(frame("b"));
+            callbacks.get("c").accept(frame("c"));
+            assertEquals("c", received.poll(2, TimeUnit.SECONDS));
+            for (var handle : handles) handle.close();
+        }
+    }
+
 }

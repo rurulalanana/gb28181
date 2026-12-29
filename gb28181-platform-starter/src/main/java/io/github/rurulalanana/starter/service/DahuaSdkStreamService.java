@@ -68,8 +68,10 @@ public class DahuaSdkStreamService {
         if (deviceId == null || deviceId.isBlank()) {
             return false;
         }
-        DahuaSdk.Session session = DahuaSdk.get().sessionBySerial(deviceId);
-        return session != null && session.valid();
+        DahuaSdk sdk = DahuaSdk.get();
+        if (sdk.online(deviceId)) return true;
+        GbDevice device = deviceService.findDevice(deviceId);
+        return device != null && sdk.cachedSession(deviceId, device.getRemoteIp(), device.getRemotePort()) != null;
     }
 
     /**
@@ -81,12 +83,18 @@ public class DahuaSdkStreamService {
      * @return 取流句柄；失败抛异常
      */
     public LiveStream start(String deviceId, String channel, Integer streamNumber) {
+        return locks.with(deviceId + "/" + channel, () -> startLocked(deviceId, channel, streamNumber));
+    }
+
+    private final ChannelLocks locks = new ChannelLocks();
+
+    private LiveStream startLocked(String deviceId, String channel, Integer streamNumber) {
         GbDevice device = deviceService.findDevice(deviceId);
         if (device == null) {
             throw BizException.notFound("设备不存在：" + deviceId);
         }
-        DahuaSdk.Session session = DahuaSdk.get().sessionBySerial(deviceId);
-        if (session == null || !session.valid()) {
+        DahuaSdk.Session session = DahuaSdk.get().cachedSession(deviceId, device.getRemoteIp(), device.getRemotePort());
+        if (session == null) {
             throw BizException.badRequest("大华设备未登录，无法 SDK 取流：" + deviceId);
         }
         ZlmMediaServer media = platform.mediaServer();
@@ -211,16 +219,8 @@ public class DahuaSdkStreamService {
      * 大华没有「域内自增序号」那种自动行为，所以「自动」等同于主码流。
      */
     private int resolveStreamNumber(GbDevice device, Integer requested) {
-        if (requested != null && requested >= 0) {
-            return requested;
-        }
-        if (device == null || device.getStreamIndex() == null) {
-            return 0;
-        }
-        int n = io.github.rurulalanana.starter.common.StreamIndex
-                .of(device.getStreamIndex()).getStreamNumber();
-        // StreamIndex 的 AUTO 返回 -1，大华没有自动取流，按主码流兜底
-        return n < 0 ? 0 : n;
+        return io.github.rurulalanana.starter.common.StreamIndex.resolve(
+                device == null ? null : device.getStreamIndex(), requested, true);
     }
 
     /**
@@ -261,6 +261,13 @@ public class DahuaSdkStreamService {
 
     /** 停止一路 SDK 取流（幂等）。 */
     public void stop(String key) {
+        locks.with(key, () -> {
+            stopLocked(key);
+            return null;
+        });
+    }
+
+    private void stopLocked(String key) {
         LiveStream live = running.remove(key);
         lastViewerAt.remove(key);
         if (live == null) {
@@ -355,7 +362,7 @@ public class DahuaSdkStreamService {
                     lastViewerAt.put(key, now);
                     continue;
                 }
-                if (keepAlive.contains(live.stream())) {
+                if (keepAlive.contains(key)) {
                     // 常开/录制中/检测中：不回收，但要持续刷新时间戳，避免条件解除后立刻被判超时
                     lastViewerAt.put(key, now);
                     continue;
@@ -371,7 +378,10 @@ public class DahuaSdkStreamService {
                 if (now - seen >= grace || stalled) {
                     log.info("回收空闲的大华 SDK 流: {}（{} 秒无观众{}）", key,
                             (now - seen) / 1000, stalled ? "，且已无新帧" : "");
-                    stop(key);
+                    locks.with(key, () -> {
+                        if (running.get(key) == live && java.util.Objects.equals(lastViewerAt.get(key), seen)) stopLocked(key);
+                        return null;
+                    });
                 }
             } catch (Exception ex) {
                 log.debug("回收 SDK 流失败: {} {}", key, ex.toString());

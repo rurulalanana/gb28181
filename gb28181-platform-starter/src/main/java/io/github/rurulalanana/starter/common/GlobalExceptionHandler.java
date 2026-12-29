@@ -155,14 +155,23 @@ public class GlobalExceptionHandler {
             log.warn("设备未注册或会话已失效：{}", msg);
             return ApiResponse.fail(ApiResponse.CODE_BAD_REQUEST, msg);
         }
-        log.error("接口异常", e);
-        return ApiResponse.fail(ApiResponse.CODE_ERROR, msg.isEmpty() ? e.getClass().getSimpleName() : msg);
+        return internalError(e);
+    }
+
+    @ExceptionHandler(org.springframework.dao.DuplicateKeyException.class)
+    public ApiResponse<Void> duplicate(org.springframework.dao.DuplicateKeyException e) {
+        log.warn("保存数据违反唯一约束", e);
+        return ApiResponse.fail(409, "记录已存在，请刷新后重试");
     }
 
     @ExceptionHandler(Exception.class)
     public ApiResponse<Void> handleOther(Exception e) {
-        log.error("接口异常", e);
-        String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-        return ApiResponse.fail(ApiResponse.CODE_ERROR, msg);
+        return internalError(e);
+    }
+
+    private ApiResponse<Void> internalError(Exception e) {
+        String reference = java.util.UUID.randomUUID().toString();
+        log.error("接口异常，错误编号 {}", reference, e);
+        return ApiResponse.fail(ApiResponse.CODE_ERROR, "服务处理失败，错误编号 " + reference);
     }
 }

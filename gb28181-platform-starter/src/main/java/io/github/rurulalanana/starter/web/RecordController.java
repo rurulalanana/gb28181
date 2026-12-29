@@ -53,7 +53,7 @@ public class RecordController {
                                             @RequestParam(defaultValue = "0") Integer interval) {
         StpUtil.checkLogin();
         String channelId = DeviceRef.channelOf(serial, code);
-        if (recordService.isRecording(channelId)) {
+        if (recordService.isRecording(serial + "/" + channelId)) {
             throw BizException.badRequest("该通道已在录像中：" + channelId);
         }
         // 传设备编码：流未建立时服务内部会自动点播并等流上线
@@ -74,7 +74,7 @@ public class RecordController {
                                               @RequestParam(required = false) String streamid) {
         StpUtil.checkLogin();
         String channelId = DeviceRef.channelOf(serial, code);
-        GbRecord record = recordService.stopCloudRecord(channelId);
+        GbRecord record = recordService.stopCloudRecord(serial + "/" + channelId);
         RecordFileListVo vo = new RecordFileListVo();
         vo.setChannelId(channelId);
         if (record == null) {
@@ -95,9 +95,9 @@ public class RecordController {
                                               @RequestParam(required = false) String streamid) {
         StpUtil.checkLogin();
         String channelId = DeviceRef.channelOf(serial, code);
-        boolean recording = recordService.isRecording(channelId);
+        boolean recording = recordService.isRecording(serial + "/" + channelId);
         List<CloudRecordVo> list = new ArrayList<>();
-        for (GbRecord r : recordService.cloudRecords(channelId, null, null)) {
+        for (GbRecord r : recordService.cloudRecords(serial + "/" + channelId, null, null)) {
             list.add(fileView(r));
         }
         RecordFileListVo vo = new RecordFileListVo();

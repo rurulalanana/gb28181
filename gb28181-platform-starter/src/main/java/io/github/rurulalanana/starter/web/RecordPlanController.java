@@ -2,7 +2,6 @@ package io.github.rurulalanana.starter.web;
 
 import cn.dev33.satoken.stp.StpUtil;
 import io.github.rurulalanana.starter.common.ApiResponse;
-import io.github.rurulalanana.starter.common.BizException;
 import io.github.rurulalanana.starter.common.TimeFormats;
 import io.github.rurulalanana.starter.entity.GbChannel;
 import io.github.rurulalanana.starter.entity.GbRecordPlan;
@@ -54,6 +53,7 @@ public class RecordPlanController {
     public ApiResponse<RecordPlanListVo> list(@RequestParam(required = false) String q) {
         StpUtil.checkLogin();
         List<RecordPlanVo> rows = new ArrayList<>();
+        var counts = planService.channelCounts();
         for (GbRecordPlan p : planService.listAll()) {
             if (q != null && !q.isBlank() && !p.getName().toLowerCase().contains(q.trim().toLowerCase())) {
                 continue;
@@ -65,7 +65,7 @@ public class RecordPlanController {
             vo.setEnable(p.getEnable());
             vo.setCreatedAt(TimeFormats.toDisplay(p.getCreateTime()));
             vo.setUpdatedAt(TimeFormats.toDisplay(p.getUpdateTime()));
-            vo.setChannelCount(planService.channelIds(p.getPlanId()).size());
+            vo.setChannelCount(counts.getOrDefault(p.getPlanId(), 0));
             rows.add(vo);
         }
         RecordPlanListVo res = new RecordPlanListVo();
@@ -118,7 +118,7 @@ public class RecordPlanController {
         var relatedIds = related && id != null ? planService.channelIds(id) : java.util.Set.<String>of();
         List<ChannelRefVo> rows = new ArrayList<>();
         for (GbChannel c : planService.candidateChannels(q)) {
-            if (related && !relatedIds.contains(c.getChannelId())) {
+            if (related && !relatedIds.contains(c.getDeviceId() + "/" + c.getChannelId())) {
                 continue;
             }
             ChannelRefVo vo = new ChannelRefVo();
@@ -138,9 +138,6 @@ public class RecordPlanController {
     public ApiResponse<Void> setChannels(@RequestParam String id,
                                          @RequestParam(required = false) List<String> channels) {
         StpUtil.checkLogin();
-        if (planService.find(id) == null) {
-            throw BizException.notFound("录像计划不存在：" + id);
-        }
         planService.setChannels(id, channels);
         return ApiResponse.ok();
     }

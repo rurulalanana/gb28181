@@ -6,8 +6,7 @@ import io.github.rurulalanana.gb28181.sip.zlm.Gb28181MediaPlatform;
 import io.github.rurulalanana.gb28181.sip.zlm.RtpSession;
 import io.github.rurulalanana.starter.common.ApiResponse;
 import io.github.rurulalanana.starter.common.BizException;
-import io.github.rurulalanana.starter.common.TimeFormats;
-import io.github.rurulalanana.starter.config.Gb28181Properties;
+import io.github.rurulalanana.gb28181.sip.zlm.MediaType;
 import io.github.rurulalanana.starter.dto.StreamStartRequest;
 import io.github.rurulalanana.starter.entity.GbStream;
 import io.github.rurulalanana.starter.service.RecordService;
@@ -48,7 +47,6 @@ public class StreamController {
     private final RecordService recordService;
     private final RelayService relayService;
     private final Gb28181MediaPlatform platform;
-    private final Gb28181Properties props;
 
     /**
      * 开始直播。{@code serial} = 设备编码，{@code code} = 通道编码（省略则视为设备直连，
@@ -64,7 +62,7 @@ public class StreamController {
         GbStream stream = streamService.startLive(deviceId, channelId, req.getStreamnumber());
         StreamVo vo = streamService.describe(streamService.session(deviceId, channelId));
         if (vo.getStreamId() == null) {
-            vo = describeStream(stream);
+            vo = streamService.describeStored(stream);
         }
         vo.setStreamId(stream.getStreamKey());
         return ApiResponse.ok(vo);
@@ -87,7 +85,7 @@ public class StreamController {
         }
         boolean stopped = streamService.stop(deviceId, channelId);
         // 通道下线后转推无源，一并释放（转推按通道聚合，属业务维度）
-        int relays = relayService.stopAll(channelId);
+        int relays = relayService.stopAll(serial + "/" + channelId);
         StreamStopVo vo = new StreamStopVo();
         vo.setOk(stopped);
         vo.setChannelId(channelId);
@@ -104,8 +102,7 @@ public class StreamController {
             @RequestParam(required = false) String serial,
             @RequestParam(required = false) String code) {
         StpUtil.checkLogin();
-        return ApiResponse.ok(StreamService.filterStreams(
-                streamService.liveList(), start, limit, serial, code, q));
+        return ApiResponse.ok(streamService.livePage(start, limit, serial, code, q));
     }
 
     @Operation(summary = "单条直播流信息")
@@ -114,7 +111,7 @@ public class StreamController {
                                       @RequestParam(defaultValue = "false") Boolean touch) {
         StpUtil.checkLogin();
         RtpSession session = streamService.findSession(streamid);
-        if (session != null) {
+        if (session != null && session.getType() == MediaType.REALTIME) {
             return ApiResponse.ok(streamService.describe(session));
         }
         /*
@@ -140,11 +137,11 @@ public class StreamController {
         StpUtil.checkLogin();
         requireMedia();
         String channelId = channelOf(requireDevice(serial), code);
-        RelayVo entry = relayService.start(channelId, cdn);
+        RelayVo entry = relayService.start(serial + "/" + channelId, cdn);
         RelayStartVo vo = new RelayStartVo();
         vo.setStreamId(entry.getStreamId());
-        vo.setRelayCount(relayService.count(channelId));
-        vo.setRelayList(relayService.list(channelId));
+        vo.setRelayCount(relayService.count(serial + "/" + channelId));
+        vo.setRelayList(relayService.list(serial + "/" + channelId));
         return ApiResponse.ok(vo);
     }
 
@@ -154,7 +151,7 @@ public class StreamController {
                                               @RequestParam(required = false) String code) {
         StpUtil.checkLogin();
         String channelId = channelOf(requireDevice(serial), code);
-        List<RelayVo> list = relayService.list(channelId);
+        List<RelayVo> list = relayService.list(serial + "/" + channelId);
         RelayListVo vo = new RelayListVo();
         vo.setRelayCount(list.size());
         vo.setRelayList(list);
@@ -169,9 +166,9 @@ public class StreamController {
         StpUtil.checkLogin();
         String channelId = channelOf(requireDevice(serial), code);
         int removed = (cdn == null || cdn.isBlank())
-                ? relayService.stopAll(channelId)
-                : (relayService.stop(channelId, cdn) ? 1 : 0);
-        List<RelayVo> list = relayService.list(channelId);
+                ? relayService.stopAll(serial + "/" + channelId)
+                : (relayService.stop(serial + "/" + channelId, cdn) ? 1 : 0);
+        List<RelayVo> list = relayService.list(serial + "/" + channelId);
         RelayStopVo vo = new RelayStopVo();
         vo.setRemoved(removed);
         vo.setRelayCount(list.size());
@@ -219,26 +216,5 @@ public class StreamController {
         if (streamService.mediaService() == null) {
             throw BizException.badRequest("媒体服务未启动");
         }
-    }
-
-    /** 从库记录还原返回体（会话已不在内存时使用）。 */
-    private StreamVo describeStream(GbStream stream) {
-        StreamVo vo = new StreamVo();
-        vo.setStreamId(stream.getStreamKey());
-        vo.setDeviceId(stream.getDeviceId());
-        vo.setChannelId(stream.getChannelId());
-        vo.setSmsId(props.getPlatformId());
-        vo.setSsrc(stream.getSsrc());
-        vo.setRtpPort(stream.getRtpPort());
-        vo.setState(stream.getState());
-        vo.setTransport(stream.getTransport());
-        vo.setWebrtc(stream.getWebrtc());
-        vo.setFlv(stream.getHttpFlv());
-        vo.setWsFlv(stream.getWsFlv());
-        vo.setHls(stream.getHls());
-        vo.setRtsp(stream.getRtsp());
-        vo.setRtmp(stream.getRtmp());
-        vo.setStartAt(TimeFormats.toDisplay(stream.getStartTime()));
-        return vo;
     }
 }

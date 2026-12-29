@@ -79,11 +79,11 @@ public class CloudRecordController {
             @RequestParam(required = false) String q) {
         StpUtil.checkLogin();
         List<CloudChannelVo> rows = new ArrayList<>();
-        for (var channel : deviceService.allChannels()) {
-            List<GbRecord> records = recordService.cloudRecords(channel.getChannelId(), null, null);
-            if (records.isEmpty()) {
-                continue;
-            }
+        var keys = recordService.cloudChannelKeys();
+        var channels = deviceService.allChannels().stream()
+                .filter(c -> keys.contains(c.getDeviceId() + "/" + c.getChannelId())).toList();
+        var devices = deviceService.channelDevices(channels.stream().map(c -> c.getDeviceId()).distinct().toList());
+        for (var channel : channels) {
             if (q != null && !q.isBlank()) {
                 String needle = q.trim().toLowerCase();
                 String name = channel.displayName() == null ? "" : channel.displayName().toLowerCase();
@@ -92,7 +92,7 @@ public class CloudRecordController {
                     continue;
                 }
             }
-            var device = deviceService.findDevice(channel.getDeviceId());
+            var device = devices.get(channel.getDeviceId());
             CloudChannelVo row = new CloudChannelVo();
             row.setSerial(channel.getDeviceId());
             row.setCode(channel.getChannelId());
@@ -126,7 +126,7 @@ public class CloudRecordController {
             @RequestParam(required = false) Integer latest) {
         StpUtil.checkLogin();
         String channelId = DeviceRef.channelOf(serial, code);
-        List<GbRecord> records = recordService.cloudRecords(channelId, null, null);
+        List<GbRecord> records = recordService.cloudRecords(serial + "/" + channelId, null, null);
         // key=YYYYMM, value=当月每天是否有录像的 0/1 串
         Map<String, String> m = new LinkedHashMap<>();
         for (GbRecord r : records) {
@@ -134,7 +134,7 @@ public class CloudRecordController {
                 continue;
             }
             String month = TimeFormats.MONTH.format(r.getStartTime());
-            m.computeIfAbsent(month, k -> recordService.monthFlags(channelId, k));
+            m.computeIfAbsent(month, k -> recordService.monthFlags(serial + "/" + channelId, k));
         }
         CloudFlagsVo vo = new CloudFlagsVo();
         vo.setFlags(m);
@@ -149,7 +149,7 @@ public class CloudRecordController {
         StpUtil.checkLogin();
         String channelId = DeviceRef.channelOf(serial, code);
         CloudMonthVo vo = new CloudMonthVo();
-        vo.setFlag(recordService.monthFlags(channelId, period));
+        vo.setFlag(recordService.monthFlags(serial + "/" + channelId, period));
         return ApiResponse.ok(vo);
     }
 
@@ -164,14 +164,14 @@ public class CloudRecordController {
         if (day == null) {
             throw BizException.badRequest("日期格式应为 YYYYMMDD：" + period);
         }
-        List<GbRecord> records = recordService.cloudRecords(channelId, day, day.plusDays(1));
+        List<GbRecord> records = recordService.cloudRecords(serial + "/" + channelId, day, day.plusDays(1));
         List<CloudRecordVo> list = new ArrayList<>();
         for (GbRecord r : records) {
             // 要下载地址：前端下载按钮的判据就是 downloadUrl 非空，传 false 会让所有「下载」变灰。
             // 代价只有一次 Files.exists（几十条记录，微秒级），换来文件真没了就不给下载按钮。
             list.add(toItem(r, true));
         }
-        var channel = deviceService.findChannel(channelId);
+        var channel = deviceService.findChannel(serial, channelId);
         CloudDailyVo vo = new CloudDailyVo();
         vo.setName(channel == null ? channelId : channel.displayName());
         vo.setList(list);
@@ -185,7 +185,7 @@ public class CloudRecordController {
                                     @RequestParam String period) {
         StpUtil.checkPermission(Permissions.CLOUD_DELETE);
         String channelId = DeviceRef.channelOf(serial, code);
-        GbRecord record = recordService.findByPeriod(channelId, period);
+        GbRecord record = recordService.findByPeriod(serial + "/" + channelId, period);
         if (record == null) {
             throw BizException.notFound("录像不存在：" + period);
         }
@@ -201,11 +201,11 @@ public class CloudRecordController {
         StpUtil.checkPermission(Permissions.CLOUD_DELETE);
         String channelId = DeviceRef.channelOf(serial, code);
         int deleted = 0;
-        for (GbRecord r : recordService.cloudRecords(channelId, null, null)) {
+        for (GbRecord r : recordService.cloudRecords(serial + "/" + channelId, null, null)) {
             recordService.deleteFile(r);
             deleted++;
         }
-        recordService.removeChannelRecords(channelId);
+        recordService.removeChannelRecords(serial + "/" + channelId);
         DeletedVo vo = DeletedVo.of(deleted);
         vo.setChannelId(channelId);
         return ApiResponse.ok(vo);
@@ -222,10 +222,10 @@ public class CloudRecordController {
         if (day == null) {
             throw BizException.badRequest("日期格式应为 YYYYMMDD：" + period);
         }
-        for (GbRecord r : recordService.cloudRecords(channelId, day, day.plusDays(1))) {
+        for (GbRecord r : recordService.cloudRecords(serial + "/" + channelId, day, day.plusDays(1))) {
             recordService.deleteFile(r);
         }
-        int deleted = recordService.removeDailyRecords(channelId, period);
+        int deleted = recordService.removeDailyRecords(serial + "/" + channelId, period);
         DeletedVo vo = DeletedVo.of(deleted);
         vo.setChannelId(channelId);
         return ApiResponse.ok(vo);
@@ -239,7 +239,7 @@ public class CloudRecordController {
                                           @RequestParam Boolean important) {
         StpUtil.checkLogin();
         String channelId = DeviceRef.channelOf(serial, code);
-        GbRecord record = recordService.findByPeriod(channelId, period);
+        GbRecord record = recordService.findByPeriod(serial + "/" + channelId, period);
         if (record == null) {
             throw BizException.notFound("录像不存在：" + period);
         }
@@ -296,7 +296,7 @@ public class CloudRecordController {
                                             @PathVariable String code,
                                             @PathVariable String period) {
         StpUtil.checkLogin();
-        GbRecord record = recordService.findByPeriod(code, period);
+        GbRecord record = recordService.findByPeriod(serial + "/" + code, period);
         if (record == null) {
             throw BizException.notFound("录像不存在：" + period);
         }
@@ -457,7 +457,7 @@ public class CloudRecordController {
         if (from == null || to == null) {
             throw BizException.badRequest("时间格式应为 YYYYMMDDHHmmss");
         }
-        List<GbRecord> records = recordService.cloudRecords(code, from, to);
+        List<GbRecord> records = recordService.cloudRecords(serial + "/" + code, from, to);
         List<CloudRecordVo> list = new ArrayList<>();
         long totalBytes = 0;
         for (GbRecord r : records) {

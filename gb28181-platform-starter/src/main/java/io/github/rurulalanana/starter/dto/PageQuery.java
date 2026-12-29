@@ -67,7 +67,7 @@ public class PageQuery {
         if (from >= all.size()) {
             return new ArrayList<>();
         }
-        int to = Math.min(from + limit, all.size());
+        int to = from + Math.min(limit, all.size() - from);
         return new ArrayList<>(all.subList(from, to));
     }
 }

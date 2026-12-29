@@ -64,7 +64,7 @@ public class GbDevice implements Serializable {
 
     /**
      * 码流索引：{@code auto}（域内自增序号）/ {@code streamnumber:0}（主码流）/ {@code streamnumber:1}（子码流）。
-     * GB/T 28181—2022 附录 G 规定 SSRC 第 7~10 位为码流编号；不指定时用 2016 行为。
+     * 国标通过 SDP 请求设备选流，单端口 SSRC 独立分配。
      */
     private String streamIndex;
 

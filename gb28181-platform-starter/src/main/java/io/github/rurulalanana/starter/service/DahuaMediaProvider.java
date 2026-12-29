@@ -96,14 +96,7 @@ public class DahuaMediaProvider implements DeviceMediaProvider {
         if (device == null) {
             throw BizException.notFound("设备不存在：" + deviceId);
         }
-        DeviceContext ctx = new DeviceContext(
-                device.getDeviceId(), device.getRemoteIp(),
-                device.getRemotePort() == null ? 0 : device.getRemotePort(),
-                device.getUsername(), device.getPassword(),
-                device.getChannelCount() == null ? 0 : device.getChannelCount());
-        if (!ctx.connectable()) {
-            throw BizException.badRequest("设备连接信息不完整（host/port/账号）：" + deviceId);
-        }
+        DeviceContext ctx = VendorStreamGateway.context(device);
         int sdkStreamNumber = resolveStreamNumber(device, streamNumber);
         String url = accessRegistry.require(kind())
                 .liveStreamUri(ctx, channelId, sdkStreamNumber);
@@ -116,30 +109,19 @@ public class DahuaMediaProvider implements DeviceMediaProvider {
             throw BizException.badRequest("媒体服务未启动");
         }
         if (!media.startProxy(deviceId, channelId, url, false)) {
-            throw BizException.badRequest("媒体服务拉流失败（检查设备 RTSP 是否开启）：" + url);
+            throw BizException.badRequest("媒体服务拉流失败（检查设备 RTSP 是否开启）");
         }
         // 记下开始时刻：此后由 reapIdle 按读者数与常开策略决定何时释放
         proxyStreams.put(deviceId + "/" + channelId, System.currentTimeMillis());
-        log.info("大华 RTSP 代理已发起: {}/{} <- {}", deviceId, channelId,
-                url.replaceAll("//[^@]*@", "//***@"));
+        log.info("大华 RTSP 代理已发起: {}/{}", deviceId, channelId);
         // transport 用 TCP：与改造前一致，前端与监控按这个值区分是否走代理
         return new StreamHandle(deviceId, channelId, "TCP");
     }
 
     /** 0 = 主码流；未指定时看设备配置的码流索引（与国标路径口径一致）。 */
     private static int resolveStreamNumber(GbDevice device, Integer requested) {
-        if (requested != null && requested >= 0) {
-            return requested;
-        }
-        String idx = device.getStreamIndex();
-        if (idx != null && !idx.isBlank()) {
-            try {
-                return Math.max(0, Integer.parseInt(idx.trim()));
-            } catch (NumberFormatException ignored) {
-                // 配置值非法就按主码流
-            }
-        }
-        return 0;
+        return io.github.rurulalanana.starter.common.StreamIndex.resolve(
+                device == null ? null : device.getStreamIndex(), requested, true);
     }
 
     @Override
@@ -197,7 +179,7 @@ public class DahuaMediaProvider implements DeviceMediaProvider {
             String channelId = slash < 0 ? key : key.substring(slash + 1);
             try {
                 if (media.readerCount(deviceId, channelId) > 0
-                        || keepAlive.contains(channelId)) {
+                        || keepAlive.contains(key)) {
                     proxyStreams.put(key, now);
                     continue;
                 }

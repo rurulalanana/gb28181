@@ -6,7 +6,6 @@ import io.github.rurulalanana.starter.common.BizException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
@@ -23,21 +22,10 @@ import java.util.Map;
 @Component
 public class DeviceMediaRegistry {
 
-    private final Map<DeviceKind, DeviceMediaProvider> index = new EnumMap<>(DeviceKind.class);
+    private final Map<DeviceKind, DeviceMediaProvider> index;
 
     public DeviceMediaRegistry(List<DeviceMediaProvider> providers) {
-        for (DeviceMediaProvider p : providers) {
-            if (p == null || p.kind() == null) {
-                continue;
-            }
-            if (index.putIfAbsent(p.kind(), p) != null) {
-                log.warn("接入方式 {} 存在多个取流实现，已保留先注册的 {}",
-                        p.kind().code(), index.get(p.kind()).getClass().getSimpleName());
-            }
-        }
-        if (!index.isEmpty()) {
-            log.info("已注册的取流实现: {}", index.keySet());
-        }
+        this.index = DeviceProviderIndex.build(DeviceMediaProvider.class, providers, DeviceMediaProvider::kind);
     }
 
     /** 取该接入方式的取流实现；国标或未安装对应 SDK 时返回 {@code null}。 */
@@ -49,7 +37,7 @@ public class DeviceMediaRegistry {
     public DeviceMediaProvider require(DeviceKind kind) {
         DeviceMediaProvider p = find(kind);
         if (p == null) {
-            throw BizException.badRequest("接入方式 " + kind.code()
+            throw BizException.badRequest("接入方式 " + (kind == null ? "未知" : kind.code())
                     + " 不可用：未安装对应的 SDK 模块");
         }
         return p;

@@ -91,22 +91,7 @@ public class StreamEventBridge implements RtpSessionManager.SessionListener {
                  */
                 @Override
                 public void onStreamOffline(String app, String stream) {
-                    String streamKey = app + "/" + stream;
-                    asyncExecutor.run("流下线落库", () -> {
-                        if (streamService.isSdkStream(streamKey)) {
-                            /*
-                             * ZLM 对一次流关闭会投递多次下线事件（每个协议/轨道各一次），
-                             * 用返回值判断是否真的改了状态 —— 否则日志一次刷 5 条。
-                             */
-                            boolean changed = streamService.markClosed(streamKey);
-                            deviceService.setChannelStream(app, stream, null);
-                            if (changed) {
-                                log.info("SDK 流已结束，记录置 CLOSED 并清除通道 stream_id: {}", streamKey);
-                            }
-                            return;
-                        }
-                        streamService.markOffline(streamKey);
-                    });
+                    asyncExecutor.run("流下线落库", () -> streamService.sourceOffline(app, stream));
                 }
             });
         }
@@ -190,6 +175,7 @@ public class StreamEventBridge implements RtpSessionManager.SessionListener {
     public void onSessionOpened(RtpSession session) {
         log.info("会话已打开: {}", session);
         asyncExecutor.run("会话落库", () -> {
+            if (streamService.sessionByKey(session.getSessionKey()) != session) return;
             var stream = streamService.toStream(session,
                     session.getType() != null && session.getType().historical()
                             ? io.github.rurulalanana.starter.entity.GbStream.TYPE_PLAYBACK
@@ -203,13 +189,14 @@ public class StreamEventBridge implements RtpSessionManager.SessionListener {
         log.info("媒体流已上线: {} port={} ssrc={}",
                 session.getSessionKey(), session.getPort(), session.getSsrc());
         asyncExecutor.run("流上线处理", () -> {
-            deviceService.setChannelStatus(session.getDeviceId(), session.getChannelId(), "ON");
+            if (streamService.sessionByKey(session.getSessionKey()) != session) return;
             streamService.markOnline(session.getSessionKey());
+            if (session.getType() != null && session.getType().historical()) return;
             // 通道开了云端录像 → 自动开录；会话上线本身就是流就绪信号。失败只告警，不影响流。
-            if (recordPolicy.isEnabled(session.getChannelId())
-                    && !recordService.isRecording(session.getChannelId())) {
+            if (recordPolicy.isEnabled(session.getSessionKey())
+                    && !recordService.isRecording(session.getSessionKey())) {
                 try {
-                    recordService.startRecordingDirect(session.getChannelId());
+                    recordService.startRecordingDirect(session.getSessionKey());
                     log.info("按通道开关自动开始录像: {}", session.getChannelId());
                 } catch (Exception e) {
                     log.warn("自动录像启动失败: channel={} {}", session.getChannelId(), e.getMessage());
@@ -222,7 +209,10 @@ public class StreamEventBridge implements RtpSessionManager.SessionListener {
     public void onSessionOffline(RtpSession session) {
         log.info("媒体流已下线（端口保留等待恢复）: {}", session.getSessionKey());
         // 状态落库走保序队列（快）
-        asyncExecutor.run("流下线处理", () -> streamService.markOffline(session.getSessionKey()));
+        asyncExecutor.run("流下线处理", () -> {
+            if (streamService.sessionByKey(session.getSessionKey()) == session)
+                streamService.markOffline(session.getSessionKey());
+        });
         // 归档走独立队列：内部要轮询等 ZLM 写终态（最多 3 秒），放保序队列会堵住所有心跳 / 状态落库，
         // 多路同时掉线时表现为「设备离线了界面还显示在线」。
         asyncExecutor.runArchive("流下线归档", () -> archiveRecordingQuietly(session, "流下线"));
@@ -232,7 +222,9 @@ public class StreamEventBridge implements RtpSessionManager.SessionListener {
     public void onSessionClosed(RtpSession session) {
         log.info("会话已关闭: {}", session.getSessionKey());
         asyncExecutor.run("会话关闭处理", () -> {
+            if (streamService.sessionByKey(session.getSessionKey()) != null) return;
             streamService.markClosed(session.getSessionKey());
+            if (session.getType() != null && session.getType().historical()) return;
             deviceService.setChannelStream(session.getDeviceId(), session.getChannelId(), null);
         });
     }
@@ -244,7 +236,7 @@ public class StreamEventBridge implements RtpSessionManager.SessionListener {
      * 不能用 {@code isRecording()} 做前置判断：归档时机就是「录制已结束」，该判断恒为 false。
      */
     private void archiveRecordingQuietly(RtpSession session, String reason) {
-        if (session == null || !recordPolicy.isEnabled(session.getChannelId())) {
+        if (session == null || !recordPolicy.isEnabled(session.getSessionKey())) {
             return;
         }
         // 回放/下载会话的关闭不代表录像结束，归档会把历史条目重复入库
@@ -252,7 +244,7 @@ public class StreamEventBridge implements RtpSessionManager.SessionListener {
             return;
         }
         try {
-            var archived = recordService.archiveRecording(session.getChannelId(), session.getCreatedAt());
+            var archived = recordService.archiveRecording(session.getSessionKey(), session.getCreatedAt());
             if (archived != null) {
                 log.info("{}归档录像: channel={} recordId={} duration={}s",
                         reason, session.getChannelId(), archived.getRecordId(),

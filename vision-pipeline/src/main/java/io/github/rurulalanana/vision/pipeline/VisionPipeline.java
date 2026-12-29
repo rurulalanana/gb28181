@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -38,7 +37,8 @@ public final class VisionPipeline implements AutoCloseable {
     private final DetectionSink sink;
     private final EventAggregator aggregator;
     private final ExecutorService workers;
-    private final AtomicBoolean running = new AtomicBoolean(false);
+    private final boolean ownsWorkers;
+    private final AtomicBoolean running = new AtomicBoolean(true);
     private final AtomicLong droppedFrames = new AtomicLong();
 
     /**
@@ -76,7 +76,9 @@ public final class VisionPipeline implements AutoCloseable {
     /** 单路的队列与节流状态。 */
     private static final class Lane {
         final ArrayBlockingQueue<Frame> queue;
-        final AtomicLong lastInferMs = new AtomicLong(0);
+        final AtomicBoolean scheduled = new AtomicBoolean();
+        final AtomicBoolean attached = new AtomicBoolean(true);
+        final AtomicLong lastRefillMs = new AtomicLong(0);
         /**
          * 令牌桶余额（单位：帧）。只由该 lane 的唯一消费线程读写，无需同步。
          *
@@ -91,6 +93,12 @@ public final class VisionPipeline implements AutoCloseable {
     }
 
     public VisionPipeline(VisionDetector detector, PipelineConfig config, DetectionSink sink, Roi roi) {
+        this(detector, config, sink, roi, null);
+    }
+
+    /** 提供共享线程池时，池的生命周期由调用方管理。 */
+    public VisionPipeline(VisionDetector detector, PipelineConfig config, DetectionSink sink, Roi roi,
+                          ExecutorService executor) {
         if (detector == null || sink == null) {
             throw new IllegalArgumentException("detector 与 sink 不能为空");
         }
@@ -98,12 +106,13 @@ public final class VisionPipeline implements AutoCloseable {
         this.config = config == null ? PipelineConfig.defaults() : config;
         this.sink = sink;
         this.aggregator = new EventAggregator(this.config, roi);
-        this.workers = Executors.newFixedThreadPool(Math.max(1, this.config.workerThreads()),
+        this.ownsWorkers = executor == null;
+        this.workers = ownsWorkers ? Executors.newFixedThreadPool(Math.max(1, this.config.workerThreads()),
                 r -> {
                     Thread t = new Thread(r, "vision-infer");
                     t.setDaemon(true);
                     return t;
-                });
+                }) : executor;
     }
 
     /**
@@ -117,11 +126,12 @@ public final class VisionPipeline implements AutoCloseable {
             throw new IllegalArgumentException("source 不能为空");
         }
         Lane lane = new Lane(config.queueCapacity());
-        running.set(true);
-        AutoCloseable handle = source.start(frame -> offer(lane, frame));
-        // 消费循环：从队列取帧 → 节流 → 推理 → 聚合 → 出口
-        workers.submit(() -> consume(source.sourceId(), lane));
+        if (!running.get()) throw new IllegalStateException("流水线已关闭");
+        String id = source.sourceId();
+        AutoCloseable handle = source.start(frame -> offer(id, lane, frame));
         return () -> {
+            if (!lane.attached.compareAndSet(true, false)) return;
+            lane.queue.clear();
             try {
                 handle.close();
             } catch (Exception e) {
@@ -132,7 +142,8 @@ public final class VisionPipeline implements AutoCloseable {
     }
 
     /** 入队（满了丢最旧的）。 */
-    private void offer(Lane lane, Frame frame) {
+    private void offer(String sourceId, Lane lane, Frame frame) {
+        if (!running.get() || !lane.attached.get()) return;
         if (frame == null || !frame.usable()) {
             return;
         }
@@ -142,39 +153,25 @@ public final class VisionPipeline implements AutoCloseable {
             backpressureDropped.incrementAndGet();
             lane.queue.offer(frame);
         }
+        schedule(sourceId, lane);
     }
 
-    /** 消费循环。 */
+    // 每次只处理一帧，积压时排回队尾。空闲来源不占用线程。
+    private void schedule(String sourceId, Lane lane) {
+        if (!running.get() || !lane.attached.get() || !lane.scheduled.compareAndSet(false, true)) return;
+        try {
+            workers.execute(() -> consume(sourceId, lane));
+        } catch (java.util.concurrent.RejectedExecutionException ex) {
+            lane.scheduled.set(false);
+            if (running.get() && !workers.isShutdown()) throw ex;
+        }
+    }
+
     private void consume(String sourceId, Lane lane) {
-        while (running.get()) {
-            Frame frame;
-            try {
-                frame = lane.queue.poll(500, TimeUnit.MILLISECONDS);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return;
-            }
-            if (frame == null) {
-                continue;
-            }
-            /*
-             * 排空积压，只保留最新一帧。
-             *
-             * <h3>这是「框比画面慢好几秒」的根因修复</h3>
-             * 队列里装的是<b>同一个画面在时间上的一串快照</b>，对实时叠框来说
-             * 只有最新那帧有意义。早先的消费方式是严格 FIFO：推理只要比取帧慢
-             * 一点点，队列就长期处于满的状态，消费端于是永远在处理
-             * 「queueCapacity 帧之前」的画面 —— 积压量固定在那里，不会自愈。
-             *
-             * <p>实测（fps=4、queueCapacity=4、1280×720 H.265 两路）：
-             * 第二路结果的中位陈旧度 <b>1553ms</b>、最坏 <b>3465ms</b>，
-             * 而单帧推理只要 60~90ms。也就是说延迟几乎全部来自排队，
-             * 不是模型慢。这也解释了为什么提高 fps 反而更糟：帧进得越快，
-             * 积压的绝对量越大。
-             *
-             * <p>排空后队列深度恒在 0~1，陈旧度 ≈ 单帧推理耗时。
-             * 被丢掉的帧计入 droppedFrames，如实反映「为了实时性牺牲了多少帧」。
-             */
+        try {
+            if (!running.get() || !lane.attached.get()) return;
+            Frame frame = lane.queue.poll();
+            if (frame == null) return;
             Frame newer;
             while ((newer = lane.queue.poll()) != null) {
                 droppedFrames.incrementAndGet();
@@ -211,31 +208,29 @@ public final class VisionPipeline implements AutoCloseable {
              * 后者在抖动下无法区分「抖动」和「真的太快」。
              */
             long now = System.currentTimeMillis();
-            long last = lane.lastInferMs.get();
+            long last = lane.lastRefillMs.get();
             long elapsedMs = last <= 0 ? 0 : Math.max(0, now - last);
             // 补充令牌：按流逝时间线性补，上限 = 桶容量
             double rate = config.fps() > 0 ? config.fps() : 1.0;
             lane.tokens = Math.min(TOKEN_BUCKET_CAPACITY,
                     lane.tokens + elapsedMs * rate / 1000.0);
+            // 即使当前帧被节流，已补过的时间也不能再重复计入下一帧。
+            lane.lastRefillMs.set(now);
             if (lane.tokens < 1.0) {
                 droppedFrames.incrementAndGet();
                 throttleDropped.incrementAndGet();
-                /*
-                 * 不能更新 lastInferMs：令牌是按「距上次推理」补的，
-                 * 这里更新会让被丢掉的这段时间白白清零，又退回少算。
-                 */
-                continue;
+                return;
             }
             lane.tokens -= 1.0;
-            lane.lastInferMs.set(now);
 
             List<Detection> detections;
             try {
                 detections = detector.detect(frame);
             } catch (RuntimeException e) {
                 log.warn("推理失败: source={} err={}", sourceId, e.getMessage());
-                continue;
+                return;
             }
+            if (!running.get() || !lane.attached.get()) return;
             inferredFrames.incrementAndGet();
             /*
              * 阈值 + 标签双重过滤。
@@ -274,6 +269,10 @@ public final class VisionPipeline implements AutoCloseable {
             } catch (RuntimeException e) {
                 log.warn("结果出口异常: source={} err={}", sourceId, e.getMessage());
             }
+        } finally {
+            lane.scheduled.set(false);
+            if (!lane.attached.get()) aggregator.clear(sourceId);
+            else if (!lane.queue.isEmpty()) schedule(sourceId, lane);
         }
     }
 
@@ -300,6 +299,6 @@ public final class VisionPipeline implements AutoCloseable {
     @Override
     public void close() {
         running.set(false);
-        workers.shutdownNow();
+        if (ownsWorkers) workers.shutdownNow();
     }
 }

@@ -47,11 +47,7 @@ public class StreamKeepAlive {
      *       ZLM 不把这连接算作读者，不并入的话检测会在宽限期后静默停掉。</li>
      * </ol>
      *
-     * <p>一次全量查库优于循环里 N 次单条查询（每 20 秒调用一次）；
-     * 查库失败返回空集合，退化为全部按需 —— 宁可多回收一次，
-     * 也不要因一次抖动把按需通道永久占着设备上行。
-     *
-     * @return 通道编码集合（不含设备编码，通道编码跨设备可重复）
+     * @return 设备编码/通道编码集合。数据库查询失败时中止当次回收。
      */
     public Set<String> channelsRequiringStream() {
         try {
@@ -59,19 +55,18 @@ public class StreamKeepAlive {
             if (recordPolicy != null && recordPolicy.isLoaded()) {
                 out.addAll(recordPolicy.enabledChannels());
             }
-            for (GbChannel ch : deviceService.allChannels()) {
-                if (ch.getChannelId() != null && Boolean.FALSE.equals(ch.getOnDemand())) {
-                    out.add(ch.getChannelId());
+            for (GbChannel ch : deviceService.alwaysOnChannels()) {
+                if (ch.getChannelId() != null) {
+                    out.add(ch.getDeviceId() + "/" + ch.getChannelId());
                 }
             }
             VisionService vision = visionProvider.getIfAvailable();
             if (vision != null) {
-                out.addAll(vision.runningChannelIds());
+                out.addAll(vision.runningKeys());
             }
             return out;
         } catch (Exception e) {
-            log.debug("读取常开通道失败（本次按全部按需处理）: {}", e.getMessage());
-            return Set.of();
+            throw new IllegalStateException("读取常开通道失败，跳过本轮回收", e);
         }
     }
 }

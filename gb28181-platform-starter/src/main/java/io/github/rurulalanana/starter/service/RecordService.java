@@ -8,6 +8,7 @@ import io.github.rurulalanana.gb28181.sip.zlm.Gb28181MediaService;
 import io.github.rurulalanana.gb28181.sip.zlm.PlayUrls;
 import io.github.rurulalanana.gb28181.sip.zlm.RecordItem;
 import io.github.rurulalanana.gb28181.sip.zlm.Recording;
+import io.github.rurulalanana.gb28181.sip.zlm.RecordingService;
 import io.github.rurulalanana.gb28181.sip.zlm.RtpSession;
 import io.github.rurulalanana.gb28181.sip.zlm.RtpSessionManager;
 import io.github.rurulalanana.gb28181.sip.zlm.ZlmMediaServer;
@@ -92,8 +93,7 @@ public class RecordService {
      * 几个人同时换通道就能把整个平台的虚拟线程吞吐拖没。
      * {@code ReentrantLock} 在 park 时会释放载体线程，不在此限。
      */
-    private final Map<String, java.util.concurrent.locks.ReentrantLock> channelLocks =
-            new ConcurrentHashMap<>();
+    private final ChannelLocks channelLocks = new ChannelLocks();
 
     /** 相同查询窗口的短时缓存：{@code 通道|起|止} → 结果。 */
     private final Map<String, CachedRecords> recordCache = new ConcurrentHashMap<>();
@@ -197,7 +197,7 @@ public class RecordService {
         if (media == null) {
             throw BizException.badRequest("媒体服务未启动");
         }
-        String key = channelId + "|" + startTime + "|" + endTime;
+        String key = deviceId + "/" + channelId + "|" + startTime + "|" + endTime;
 
         /* ① 短时缓存：用户连点「检索」、在列表与时间轴间来回切，不该再发一次 SIP。 */
         CachedRecords cached = recordCache.get(key);
@@ -226,14 +226,8 @@ public class RecordService {
              * 先发的那个永远等不到应答。界面「换通道」会同时触发当天检索与最近 15 分钟状态两次查询，
              * 不串行则每换一次通道必然产生一次假超时。
              */
-            java.util.concurrent.locks.ReentrantLock lock = channelLocks.computeIfAbsent(
-                    channelId, k -> new java.util.concurrent.locks.ReentrantLock());
-            lock.lock();
-            try {
-                result = doQuery(media, deviceId, channelId, startTime, endTime, timeoutSeconds);
-            } finally {
-                lock.unlock();
-            }
+            result = channelLocks.with(channelId, () ->
+                    doQuery(media, deviceId, channelId, startTime, endTime, timeoutSeconds));
             /* 只缓存设备应答过的查询：缓存失败结果会让重试立刻又拿到同一个失败。 */
             if (result.deviceAnswered()) {
                 recordCache.put(key, new CachedRecords(result, System.currentTimeMillis()));
@@ -350,7 +344,7 @@ public class RecordService {
             while (System.currentTimeMillis() < deadline) {
                 try {
                     List<RecordItem> items = future.get(WAIT_SLICE_MS, TimeUnit.MILLISECONDS);
-                    cacheDeviceRecords(channelId, items);
+                    cacheDeviceRecords(deviceId, channelId, items);
                     return new DeviceRecordQuery(items, true, null);
                 } catch (java.util.concurrent.TimeoutException slice) {
                     // 这一片没结果：看设备是否已经明确拒绝
@@ -360,7 +354,7 @@ public class RecordService {
                         log.warn("录像检索被设备拒绝: device={} channel={} 段数={} 响应={}",
                                 deviceId, channelId, drain.items().size(), refusal);
                         if (!drain.items().isEmpty()) {
-                            cacheDeviceRecords(channelId, drain.items());
+                            cacheDeviceRecords(deviceId, channelId, drain.items());
                             return new DeviceRecordQuery(drain.items(), true, refusal);
                         }
                         return DeviceRecordQuery.refused(refusal);
@@ -376,7 +370,7 @@ public class RecordService {
             if (!partial.isEmpty()) {
                 log.info("设备录像检索超时，返回已收到的 {} 段: device={} channel={}",
                         partial.size(), deviceId, channelId);
-                cacheDeviceRecords(channelId, partial);
+                cacheDeviceRecords(deviceId, channelId, partial);
                 return new DeviceRecordQuery(partial, true, null);
             }
             /*
@@ -404,7 +398,7 @@ public class RecordService {
      * {@code FilePath} 可选，实测 LiveGBS 与大量国产设备根本不填，用它做键会漏掉全部录像。
      */
     @Transactional
-    public void cacheDeviceRecords(String channelId, List<RecordItem> items) {
+    public void cacheDeviceRecords(String deviceId, String channelId, List<RecordItem> items) {
         if (items == null || items.isEmpty()) {
             return;
         }
@@ -417,13 +411,14 @@ public class RecordService {
             LocalDateTime end = TimeFormats.of(item.getEndTime());
             GbDeviceRecord existing = deviceRecordMapper.selectOne(
                     Wrappers.<GbDeviceRecord>lambdaQuery()
+                            .eq(GbDeviceRecord::getDeviceId, deviceId)
                             .eq(GbDeviceRecord::getChannelId, channelId)
                             .eq(GbDeviceRecord::getStartTime, start)
                             .eq(end != null, GbDeviceRecord::getEndTime, end)
                             .last("limit 1"));
             GbDeviceRecord record = existing == null ? new GbDeviceRecord() : existing;
             record.setChannelId(channelId);
-            record.setDeviceId(item.getDeviceId());
+            record.setDeviceId(deviceId);
             record.setName(item.getName());
             record.setFilePath(item.getFilePath());
             record.setAddress(item.getAddress());
@@ -454,7 +449,8 @@ public class RecordService {
                                               LocalDateTime to, String type) {
         return deviceRecordMapper.selectList(Wrappers.<GbDeviceRecord>lambdaQuery()
                 .eq(channelId != null && !channelId.isBlank(),
-                        GbDeviceRecord::getChannelId, channelId)
+                        GbDeviceRecord::getChannelId, codeOf(channelId))
+                .eq(hasDevice(channelId), GbDeviceRecord::getDeviceId, ownerOf(channelId))
                 .eq(type != null && !type.isBlank() && !"all".equalsIgnoreCase(type),
                         GbDeviceRecord::getType, type)
                 // 录像段起点不能晚于查询结束
@@ -489,7 +485,7 @@ public class RecordService {
             throw BizException.badRequest("录像服务未启动");
         }
         ensureStreamReady(deviceId, channelId);
-        Recording recording = platform.recordingService().startRecording(channelId);
+        Recording recording = platform.recordingService().startRecording(deviceId + "/" + channelId);
         // 刚开始录制时文件还没落盘，不需要（也没法）上传
         return persistRecording(recording);
     }
@@ -505,7 +501,9 @@ public class RecordService {
         if (platform.recordingService() == null) {
             return null;
         }
-        return platform.recordingService().startRecording(channelId);
+        Recording recording = platform.recordingService().startRecording(channelId);
+        automatic.add(channelId);
+        return recording;
     }
 
     /**
@@ -518,14 +516,15 @@ public class RecordService {
         if (media == null) {
             throw BizException.badRequest("媒体服务未启动");
         }
-        if (isRtpReceiving(channelId)) {
+        if (isRtpReceiving(deviceId, channelId)) {
             return;
         }
         // 未建立：先点播（已存在会话时 StreamService 会直接复用，不会重复 INVITE）
-        streamService.startLive(deviceId, channelId);
+        var stream = streamService.startLive(deviceId, channelId);
+        if (stream != null && RtpSession.ONLINE.equals(stream.getState())) return;
         long deadline = System.currentTimeMillis() + STREAM_READY_TIMEOUT_MS;
         while (System.currentTimeMillis() < deadline) {
-            if (isRtpReceiving(channelId)) {
+            if (isRtpReceiving(deviceId, channelId)) {
                 return;
             }
             try {
@@ -540,16 +539,22 @@ public class RecordService {
                 + "请确认设备在线且点播正常（通道 " + channelId + "）");
     }
 
-    /** ZLM 是否已收到该通道的 RTP 包（媒体源已注册）。 */
-    private boolean isRtpReceiving(String channelId) {
+    /** 仅跟踪由自动策略启动的录制，避免巡检关闭独立的手动录制。 */
+    private final Set<String> automatic = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    public Set<String> automaticKeys() {
+        return Set.copyOf(automatic);
+    }
+
+    private boolean isRtpReceiving(String deviceId, String channelId) {
         ZlmMediaServer mediaServer = platform.mediaServer();
         RtpSessionManager sessions = platform.sessionManager();
         if (mediaServer == null || sessions == null) {
             return false;
         }
-        RtpSession session = sessions.getByChannel(channelId);
+        RtpSession session = sessions.getByChannel(deviceId, channelId);
         if (session == null) {
-            return false;
+            return mediaServer.videoCodecName(deviceId, channelId) != null;
         }
         // 用 ZLM 实际坐标探测：单端口模式下 app/stream 与业务坐标不同
         return mediaServer.isRtpReceiving(session.getZlmApp(), session.getStream());
@@ -565,6 +570,7 @@ public class RecordService {
             return null;
         }
         Recording recording = platform.recordingService().stopRecording(channelId);
+        automatic.remove(channelId);
         if (recording == null) {
             return null;
         }
@@ -677,12 +683,12 @@ public class RecordService {
         // 本任务每 60 秒跑一次，1000 个文件就是每分钟 1000 条 SQL，会占满连接池。
         Set<String> known = loadKnownFilePaths();
         for (File channelDir : channelDirs) {
-            String channelId = channelDir.getName();
+            String channelId = RecordingService.recordingKey(channelDir.getName());
             /*
              * 跳过 {@code <设备编码>/<通道编码>_playback} 这类目录：
              * 它们是设备录像下载的产物，当作通道登记会在云端录像列表里凭空多出假通道。
              */
-            if (isTransientDir(channelId)) {
+            if (channelId == null || isTransientDir(channelDir.getName())) {
                 continue;
             }
             List<File> files = new ArrayList<>();
@@ -784,11 +790,11 @@ public class RecordService {
         GbRecord r = new GbRecord();
         r.setRecordId(java.util.UUID.randomUUID().toString().replace("-", "")
                 .substring(0, 16));
-        r.setChannelId(channelId);
+        r.setChannelId(codeOf(channelId));
         // device_id 必须是设备编码而非通道编码：对账只有目录名（= 通道编码），
         // 需按 gb_channel 反查；查不到退回通道编码（直连场景二者相同），至少保证非空。
         r.setDeviceId(deviceIdOf(channelId));
-        r.setName(channelId);
+        r.setName(codeOf(channelId));
         r.setFilePath(f.getAbsolutePath());
         r.setFileName(f.getName());
         LocalDateTime end = lastModified(f);
@@ -825,18 +831,27 @@ public class RecordService {
      * 按通道编码反查设备编码。多通道设备下二者不同（通道 {@code 34020000001320000001}
      * 属于设备 {@code 34020000002000000006}），直接写通道编码会让「按设备查录像」漏记录。
      */
+    private static boolean hasDevice(String key) {
+        return key != null && key.indexOf('/') > 0;
+    }
+
+    private static String codeOf(String key) {
+        return hasDevice(key) ? key.substring(key.indexOf('/') + 1) : key;
+    }
+
+    private static String ownerOf(String key) {
+        return hasDevice(key) ? key.substring(0, key.indexOf('/')) : null;
+    }
+
     private String deviceIdOf(String channelId) {
+        if (hasDevice(channelId)) return ownerOf(channelId);
         try {
-            io.github.rurulalanana.starter.entity.GbChannel channel =
-                    channelMapper.selectOne(Wrappers
-                            .<io.github.rurulalanana.starter.entity.GbChannel>lambdaQuery()
-                            .eq(io.github.rurulalanana.starter.entity.GbChannel::getChannelId,
-                                    channelId)
-                            .last("limit 1"));
-            if (channel != null && channel.getDeviceId() != null
-                    && !channel.getDeviceId().isBlank()) {
-                return channel.getDeviceId();
-            }
+            var channels = channelMapper.selectList(Wrappers
+                    .<io.github.rurulalanana.starter.entity.GbChannel>lambdaQuery()
+                    .eq(io.github.rurulalanana.starter.entity.GbChannel::getChannelId, channelId)
+                    .last("limit 2"));
+            if (channels.size() == 1) return channels.getFirst().getDeviceId();
+            if (channels.size() > 1) return null;
         } catch (Exception e) {
             log.debug("反查设备编码失败，退回通道编码: channel={} {}", channelId, e.getMessage());
         }
@@ -909,7 +924,7 @@ public class RecordService {
      * @param sinceMillis 只登记修改时间不早于此毫秒的文件；0 表示不限
      */
     private GbRecord archiveFromDisk(String channelId, long sinceMillis) {
-        File channelDir = new File(props.resolvedRecordRoot(), channelId);
+        File channelDir = new File(props.resolvedRecordRoot(), RecordingService.recordingDirectory(channelId));
         if (!channelDir.isDirectory()) {
             return null;
         }
@@ -997,6 +1012,24 @@ public class RecordService {
     }
 
     /**
+     * 供云端录像通道列表使用，只查询有录像的设备和通道组合。
+     */
+    public Set<String> cloudChannelKeys() {
+        Set<String> keys = new java.util.HashSet<>();
+        for (GbRecord row : recordMapper.selectList(Wrappers.<GbRecord>lambdaQuery()
+                .select(GbRecord::getDeviceId, GbRecord::getChannelId)
+                .groupBy(GbRecord::getDeviceId, GbRecord::getChannelId))) {
+            keys.add(row.getDeviceId() + "/" + row.getChannelId());
+        }
+        if (platform.recordingService() != null) {
+            for (Recording r : platform.recordingService().search(null, null, null)) {
+                if (r.getFilePath() != null && !r.getFilePath().isBlank()) keys.add(r.getChannelId());
+            }
+        }
+        return keys;
+    }
+
+    /**
      * 云端录像列表：以 {@code gb_record} 表为底，再用 ZLM 内存索引覆盖「录制中」条目、
      * 补齐库中缺失的新录像。
      * 去重必须按文件路径而不是 recordId：内存条目与库条目各自生成随机 recordId，
@@ -1006,7 +1039,8 @@ public class RecordService {
         List<GbRecord> out = new ArrayList<>(recordMapper.selectList(
                 Wrappers.<GbRecord>lambdaQuery()
                         .eq(channelId != null && !channelId.isBlank(),
-                                GbRecord::getChannelId, channelId)
+                                GbRecord::getChannelId, codeOf(channelId))
+                .eq(hasDevice(channelId), GbRecord::getDeviceId, ownerOf(channelId))
                         .ge(from != null, GbRecord::getStartTime, from)
                         .lt(to != null, GbRecord::getStartTime, to)
                         .orderByAsc(GbRecord::getStartTime)));
@@ -1080,9 +1114,9 @@ public class RecordService {
         // recordId 固定成可辨识的前缀：前端点播时必然 404（这不是真实条目），
         // 但正常路径会被 recording=true 拦在前面
         live.setRecordId("live-" + channelId);
-        live.setChannelId(channelId);
+        live.setChannelId(codeOf(channelId));
         live.setDeviceId(deviceIdOf(channelId));
-        live.setName(channelId);
+        live.setName(codeOf(channelId));
         live.setStartTime(from);
         // endTime 留空 = 录制中（CloudRecordController 据此置 recording=true）
         live.setDuration((int) Duration.between(from, now).getSeconds());
@@ -1116,7 +1150,7 @@ public class RecordService {
                         + record.getFileUrl());
             }
             recording = platform.recordingService().register(record.getRecordId(),
-                    record.getChannelId(), record.getFilePath(),
+                    record.getDeviceId() + "/" + record.getChannelId(), record.getFilePath(),
                     record.getStartTime() == null ? System.currentTimeMillis()
                             : TimeFormats.toDate(record.getStartTime()).getTime());
             if (recording == null) {
@@ -1365,7 +1399,8 @@ public class RecordService {
             throw BizException.badRequest("时间格式应为 YYYYMMDDHHmmss：" + period);
         }
         return recordMapper.selectOne(Wrappers.<GbRecord>lambdaQuery()
-                .eq(GbRecord::getChannelId, channelId)
+                .eq(GbRecord::getChannelId, codeOf(channelId))
+                .eq(hasDevice(channelId), GbRecord::getDeviceId, ownerOf(channelId))
                 .ge(GbRecord::getStartTime, start)
                 .lt(GbRecord::getStartTime, start.plusSeconds(1))
                 .last("limit 1"));
@@ -1380,7 +1415,8 @@ public class RecordService {
             }
         }
         return recordMapper.delete(Wrappers.<GbRecord>lambdaQuery()
-                .eq(GbRecord::getChannelId, channelId));
+                .eq(GbRecord::getChannelId, codeOf(channelId))
+                .eq(hasDevice(channelId), GbRecord::getDeviceId, ownerOf(channelId)));
     }
 
     /** 删除某通道某天的云端录像记录。 */
@@ -1400,7 +1436,8 @@ public class RecordService {
             }
         }
         return recordMapper.delete(Wrappers.<GbRecord>lambdaQuery()
-                .eq(GbRecord::getChannelId, channelId)
+                .eq(GbRecord::getChannelId, codeOf(channelId))
+                .eq(hasDevice(channelId), GbRecord::getDeviceId, ownerOf(channelId))
                 .ge(GbRecord::getStartTime, day)
                 .lt(GbRecord::getStartTime, day.plusDays(1)));
     }
@@ -1419,7 +1456,8 @@ public class RecordService {
         int days = period.toLocalDate().lengthOfMonth();
         StringBuilder flags = new StringBuilder("0".repeat(days));
         List<GbRecord> records = recordMapper.selectList(Wrappers.<GbRecord>lambdaQuery()
-                .eq(GbRecord::getChannelId, channelId)
+                .eq(GbRecord::getChannelId, codeOf(channelId))
+                .eq(hasDevice(channelId), GbRecord::getDeviceId, ownerOf(channelId))
                 .ge(GbRecord::getStartTime, period)
                 .lt(GbRecord::getStartTime, period.plusMonths(1)));
         for (GbRecord r : records) {
@@ -1494,10 +1532,10 @@ public class RecordService {
         }
         GbRecord r = new GbRecord();
         r.setRecordId(recording.getRecordId());
-        r.setChannelId(recording.getChannelId());
+        r.setChannelId(codeOf(recording.getChannelId()));
         // 同 toDiskRecord：device_id 是设备编码，需按通道反查（多通道设备下二者不同）
         r.setDeviceId(deviceIdOf(recording.getChannelId()));
-        r.setName(recording.getChannelId());
+        r.setName(codeOf(recording.getChannelId()));
         // 路径可能尚未确定：ZLM 自行生成文件名与日期子目录，
         // 需等首个分片落盘、on_mk_record_mp4 回调到达后才可得知
         String filePath = recording.getFilePath();

@@ -4,10 +4,9 @@ import io.github.rurulalanana.deviceaccess.DeviceKind;
 import io.github.rurulalanana.starter.common.BizException;
 import io.github.rurulalanana.starter.entity.GbDevice;
 import io.github.rurulalanana.starter.service.DeviceService;
-import lombok.extern.slf4j.Slf4j;
+import io.github.rurulalanana.starter.service.DeviceProviderIndex;
 import org.springframework.stereotype.Component;
 
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
@@ -18,12 +17,11 @@ import java.util.Map;
  * 所以调用方只写 {@code resolver.of(channelId).reboot(channelId)}，
  * 不用记「null 表示国标」这种暗号，也不会有判空 NPE。
  */
-@Slf4j
 @Component
 public class DeviceControlResolver {
 
     private final DeviceService deviceService;
-    private final Map<DeviceKind, DeviceControl> index = new EnumMap<>(DeviceKind.class);
+    private final Map<DeviceKind, DeviceControl> index;
     /** 兜底实现：任何未知接入方式都按国标处理。 */
     private final DeviceControl fallback;
 
@@ -33,15 +31,7 @@ public class DeviceControlResolver {
      */
     public DeviceControlResolver(DeviceService deviceService, List<DeviceControl> controls) {
         this.deviceService = deviceService;
-        for (DeviceControl c : controls) {
-            if (c == null || c.kind() == null) {
-                continue;
-            }
-            if (index.putIfAbsent(c.kind(), c) != null) {
-                log.warn("接入方式 {} 存在多个控制实现，已保留先注册的 {}",
-                        c.kind().code(), index.get(c.kind()).getClass().getSimpleName());
-            }
-        }
+        this.index = DeviceProviderIndex.build(DeviceControl.class, controls, DeviceControl::kind);
         DeviceControl gb = index.get(DeviceKind.GB28181);
         if (gb == null) {
             // 国标是主链路，缺了它所有控制命令都会失效，必须在启动时就暴露出来
@@ -49,7 +39,6 @@ public class DeviceControlResolver {
                     "缺少国标控制实现 Gb28181DeviceControl，平台无法下发任何控制命令");
         }
         this.fallback = gb;
-        log.info("已注册的设备控制实现: {}", index.keySet());
     }
 
     /**

@@ -30,6 +30,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class DownloadService {
 
     private final StreamService streamService;
+    private final PlaybackCoordinator playback;
     private final io.github.rurulalanana.starter.config.Gb28181Properties props;
 
     /** 进行中的下载任务，key = 会话键（{@code 设备/通道_playback}）。 */
@@ -173,6 +174,10 @@ public class DownloadService {
         if (sessionKey == null || sessionKey.isBlank()) {
             throw BizException.badRequest("缺少回放会话键 streamid");
         }
+        return playback.with(sessionKey, () -> startLocked(req, sessionKey));
+    }
+
+    private View startLocked(Request req, String sessionKey) {
         Task existing = active.get(sessionKey);
         if (existing != null) {
             // 同一段重复点下载：直接返回已有任务，避免两路录制抢同一个流
@@ -189,14 +194,19 @@ public class DownloadService {
         /* 必须等媒体源真正建立再开录：{@code playback/start} 只发出 INVITE，
          * 设备要几百毫秒到数秒才推 RTP，ZLM 收到第一个包才注册媒体源，否则 mk_recorder_start 返回失败。
          */
+        if (session.getType() == null || !session.getType().historical()) {
+            throw BizException.badRequest("下载需要回放或下载会话");
+        }
         awaitStreamReady(sessionKey, STREAM_READY_TIMEOUT_MS);
+        if (streamService.sessionByKey(sessionKey) != session) {
+            throw BizException.badRequest("回放会话已结束");
+        }
         String recordKey = session.getSessionKey();
         /*
          * 片长传「段长 + 60 秒」：ZLM 按固定时长切片（默认 3600s），2 小时的录像会被切成 2 个文件，
          * 而索引只保留最后一片 —— 用户拿到半段视频。给足余量才能只产出一个完整文件。
          */
-        int maxSecond = (int) Math.min(Integer.MAX_VALUE - 60,
-                Math.max(60L, req.totalSecond() + 60L));
+        int maxSecond = (int) Math.min(Integer.MAX_VALUE - 60L, Math.max(0L, req.totalSecond())) + 60;
         recorder.startRecordingStream(recordKey, session.getZlmApp(), session.getStream(),
                 maxSecond);
         Task task = new Task(sessionKey, recordKey,
@@ -204,10 +214,11 @@ public class DownloadService {
                 req.channelId() != null ? req.channelId() : session.getChannelId(),
                 req.channelName(), req.startAt(), req.endAt(), req.totalSecond(),
                 req.speed(), req.expectedBytes());
-        active.put(sessionKey, task);
         /* 锁定该通道的回放会话：不锁时用户再点另一段回放会把下载那路顶掉，
          * ZLM 录制随之重置，产物只有开头几十秒且日志无异常。 */
-        streamService.lockForDownload(sessionKey);
+        playback.reserve(sessionKey);
+        finished.remove(sessionKey);
+        active.put(sessionKey, task);
         log.info("开始下载录制: session={} source={}/{} 通道={} 时长={}s 期望大小={}MB 请求倍速={}x",
                 sessionKey, session.getZlmApp(), session.getStream(), task.channelName,
                 req.totalSecond(), req.expectedBytes() / 1048576, task.speed);
@@ -391,15 +402,7 @@ public class DownloadService {
                 task.message = e.getMessage() == null ? "收尾失败" : e.getMessage();
                 log.warn("下载收尾失败: task={} {}", task.taskId, e.getMessage());
             } finally {
-                task.finished = true;
-                // 冻结进度，避免重启恢复后进度又从头爬
-                task.frozenSecond = task.recordedSecond(System.currentTimeMillis());
-                active.remove(task.sessionKey);
-                finished.put(task.taskId, task);
-                // 无论成败都要解锁，否则这个通道的回放会被永久拒绝
-                streamService.unlockDownload(task.sessionKey);
-                trimFinished();
-                persist();
+                completeTask(task);
             }
         });
     }
@@ -440,13 +443,31 @@ public class DownloadService {
             }
             return task.filePath;
         }
-        String path = doFinish(task);
-        task.finished = true;
-        active.remove(sessionKey);
-        finished.put(task.taskId, task);
-        trimFinished();
-        persist();
-        return path;
+        try {
+            return doFinish(task);
+        } finally {
+            completeTask(task);
+        }
+    }
+
+    private void completeTask(Task task) {
+        playback.with(task.sessionKey, () -> {
+            playback.release(task.sessionKey);
+            try {
+                RtpSession session = streamService.sessionByKey(task.sessionKey);
+                if (session != null && session.getType() != null && session.getType().historical()) {
+                    streamService.stop(session.getDeviceId(), session.getChannelId(), session.getType());
+                }
+            } finally {
+                task.frozenSecond = task.recordedSecond(System.currentTimeMillis());
+                task.finished = true;
+                active.remove(task.sessionKey, task);
+                finished.put(task.taskId, task);
+                trimFinished();
+                persist();
+            }
+            return null;
+        });
     }
 
     /**
@@ -482,11 +503,6 @@ public class DownloadService {
         } else {
             task.ok = false;
             task.message = "录像服务未启动";
-        }
-        RtpSession session = streamService.sessionByKey(task.sessionKey);
-        if (session != null) {
-            streamService.stop(session.getDeviceId(), session.getChannelId(),
-                    io.github.rurulalanana.gb28181.sip.zlm.MediaType.PLAYBACK);
         }
         return task.filePath;
     }
@@ -602,8 +618,7 @@ public class DownloadService {
      * 直接 Path.of 会被当成目录分隔符，拼出的目录永不存在，字节判据恒为 0。
      */
     private java.nio.file.Path sessionDir(String sessionKey) {
-        return java.nio.file.Path.of(props.resolvedRecordRoot(),
-                String.valueOf(sessionKey).replace('/', '_').replace('\\', '_'));
+        return java.nio.file.Path.of(props.resolvedRecordRoot(), RecordingService.safeDir(sessionKey));
     }
 
     /**
@@ -639,27 +654,16 @@ public class DownloadService {
 
     /** 取消下载（不产出文件）。 */
     public void cancel(String sessionKey) {
-        Task task = active.remove(sessionKey);
-        if (task == null) {
-            return;
+        Task task = active.get(sessionKey);
+        if (task == null || !task.finishing.compareAndSet(false, true)) return;
+        try {
+            RecordingService recorder = streamService.recordingService();
+            if (recorder != null) recorder.stopRecording(task.recordKey);
+            task.ok = false;
+            task.message = "已取消";
+        } finally {
+            completeTask(task);
         }
-        task.finishing.set(true);
-        streamService.unlockDownload(sessionKey);
-        RecordingService recorder = streamService.recordingService();
-        if (recorder != null) {
-            recorder.stopRecording(task.recordKey);
-        }
-        RtpSession session = streamService.sessionByKey(sessionKey);
-        if (session != null) {
-            streamService.stop(session.getDeviceId(), session.getChannelId(),
-                    io.github.rurulalanana.gb28181.sip.zlm.MediaType.PLAYBACK);
-        }
-        task.finished = true;
-        task.ok = false;
-        task.message = "已取消";
-        finished.put(task.taskId, task);
-        trimFinished();
-        persist();
         log.info("下载已取消: task={}", task.taskId);
     }
 

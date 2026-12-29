@@ -164,7 +164,7 @@ public class AlarmController {
         vo.setDeviceId(a.getDeviceId());
         vo.setDeviceName(deviceNames.get(a.getDeviceId()));
         vo.setChannelId(a.getChannelId());
-        vo.setChannelName(channelNames.get(a.getChannelId()));
+        vo.setChannelName(channelNames.get(a.getDeviceId() + "/" + a.getChannelId()));
         vo.setAlarmPriority(a.getPriority());
         vo.setAlarmPriorityName(a.getPriorityName());
         vo.setAlarmMethod(a.getMethod());

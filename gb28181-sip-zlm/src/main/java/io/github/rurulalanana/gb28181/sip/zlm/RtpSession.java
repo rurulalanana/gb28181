@@ -77,6 +77,12 @@ public class RtpSession {
     private final String deviceId;
     /** 平台侧 SSRC（SDP {@code y=} 行，按设备编码生成）。 */
     private final String ssrc;
+    /** 本次 INVITE 要求的码流，独立于 RTP 的 SSRC。 */
+    private int streamNumber = -1;
+
+    public int getStreamNumber() { return streamNumber; }
+
+    void setStreamNumber(int number) { this.streamNumber = number; }
     /** 设备声明的 SSRC（RTP 过滤用；null/0 = 不过滤）。 */
     private final String deviceSsrc;
     /** 会话类型：实时 / 回放 / 下载。 */

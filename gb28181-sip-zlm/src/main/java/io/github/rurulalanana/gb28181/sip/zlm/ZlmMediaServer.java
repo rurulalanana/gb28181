@@ -176,8 +176,14 @@ public class ZlmMediaServer {
     /** 必须强引用：JNA 回调被 GC 后原生侧调用会崩溃。 */
     private MK_EVENTS events;
 
+    public String getVhost() {
+        return props.getVhost();
+    }
+
     public ZlmMediaServer(MediaServerProperties props) {
         this.props = props == null ? MediaServerProperties.builder().build() : props;
+        this.proxies = new ProxyPlayers(ZlmMediaServer::api, this.props::getVhost, started::get,
+                this::closeMediaSource);
     }
 
     /** 获取 ZLM C API 实例（懒加载，幂等）。 */
@@ -418,6 +424,7 @@ public class ZlmMediaServer {
             return;
         }
         try {
+            proxies.releaseAll();
             api().mk_stop_all_server();
             // 清空 ZLM 的事件回调（传 null 会让 ZLM 把内部 s_events 整体清零）。
             //
@@ -592,66 +599,23 @@ public class ZlmMediaServer {
         if (StringUtils.isBlank(app) || StringUtils.isBlank(stream) || StringUtils.isBlank(url)) {
             return false;
         }
-        ZLMApi a = api();
-        /*
-         * 必须先释放上一个代理玩家，再关源，最后才创建。
-         *
-         * 只关源是不够的：proxy player 自己持有拉流会话，源被关掉后它仍在拉，
-         * 下一次 mk_proxy_player_play 会立刻收到
-         * "media source already existed: rtsp://__defaultVhost__/app/stream"，
-         * 于是两个玩家抢同一路源 —— 实测表现为流状态在 ONLINE / NEGOTIATING
-         * 之间反复跳，播放器时好时坏。
-         */
-        stopProxy(app, stream);
-        closeMediaSource(app, stream);
-        com.aizuda.zlm4j.structure.MK_PROXY_PLAYER player =
-                a.mk_proxy_player_create(props.getVhost(), app, stream, 0, enableMp4 ? 1 : 0);
-        if (player == null) {
-            log.warn("ZLM 创建代理播放器失败: {}/{} url={}", app, stream, url);
-            return false;
-        }
-        try {
-            a.mk_proxy_player_play(player, url);
-        } catch (Throwable t) {
-            // 原生层拉流失败不抛 Java 异常，只在日志里体现；这里兜住 JNA 层的意外错误
-            log.warn("ZLM 代理拉流异常: {}/{} url={} err={}", app, stream, url, t.toString());
-            return false;
-        }
-        proxyPlayers.put(app + "/" + stream, player);
-        log.info("ZLM 已发起代理拉流: {}/{} <- {}", app, stream, maskUrl(url));
-        return true;
+        return proxies.start(app, stream, url, enableMp4);
     }
 
-    /** 停止代理拉流并回收播放器句柄。 */
     public void stopProxy(String app, String stream) {
-        com.aizuda.zlm4j.structure.MK_PROXY_PLAYER player =
-                proxyPlayers.remove(app + "/" + stream);
-        if (player == null) {
-            return;
-        }
-        try {
-            api().mk_proxy_player_release(player);
-            log.info("ZLM 已停止代理拉流: {}/{}", app, stream);
-        } catch (Throwable t) {
-            log.warn("停止代理拉流失败: {}/{} err={}", app, stream, t.toString());
-        }
+        proxies.stop(app, stream);
     }
 
-    /** 当前活跃的代理播放器（{@code app/stream} → 句柄）。 */
-    private final Map<String, com.aizuda.zlm4j.structure.MK_PROXY_PLAYER> proxyPlayers =
-            new ConcurrentHashMap<>();
-
-    /**
-     * 去掉 URL 里的密码再打日志：RTSP 地址形如
-     * {@code rtsp://user:pass@ip:554/...}，直接打会把设备密码写进日志。
-     */
-    private static String maskUrl(String url) {
-        if (url == null) {
-            return null;
-        }
-        return url.replaceAll("//([^:/@]+):([^@]*)@", "//$1:***@");
+    public boolean hasProxies() {
+        return !proxies.isEmpty();
     }
 
+    /** 仅表示本进程持有拉流句柄，媒体源可能仍在协商。 */
+    public boolean hasProxy(String app, String stream) {
+        return proxies.contains(app, stream);
+    }
+
+    private final ProxyPlayers proxies;
 
     /**
      * 查询某路流的 RTP 接收状态。
@@ -1277,31 +1241,51 @@ public class ZlmMediaServer {
         if (StringUtils.isBlank(app) || StringUtils.isBlank(stream)) {
             return 0;
         }
-        java.util.concurrent.atomic.AtomicInteger max = new java.util.concurrent.atomic.AtomicInteger();
+        return readReaders(app, stream).count(app, stream);
+    }
+
+    /** 一轮列表或巡检只跨一次原生遍历边界。快照只保留数值，不持有原生指针。 */
+    public ReaderSnapshot readerSnapshot() {
+        return readReaders("", "");
+    }
+
+    private ReaderSnapshot readReaders(String app, String stream) {
+        var counts = new java.util.HashMap<Source, Integer>();
+        var complete = new AtomicBoolean(true);
         try {
+            ZLMApi nativeApi = api();
             com.aizuda.zlm4j.callback.IMKSourceFindCallBack cb = (userData, source) -> {
-                if (source == null) {
-                    return;
-                }
+                if (source == null) return;
                 try {
-                    // 先比对 app/stream 再查读者数：遍历回调在原生侧执行，
-                    // 少一次 JNA 调用更省
-                    if (!app.equals(api().mk_media_source_get_app(source))
-                            || !stream.equals(api().mk_media_source_get_stream(source))) {
-                        return;
-                    }
-                    int n = api().mk_media_source_get_total_reader_count(source);
-                    max.accumulateAndGet(n, Math::max);
-                } catch (Throwable t) {
-                    log.debug("查询媒体源读者数失败: {}", t.toString());
+                    Source key = new Source(nativeApi.mk_media_source_get_app(source),
+                            nativeApi.mk_media_source_get_stream(source));
+                    int count = nativeApi.mk_media_source_get_total_reader_count(source);
+                    counts.merge(key, Math.max(0, count), Math::max);
+                } catch (Throwable e) {
+                    // 异常不能穿越 JNA 回调边界。部分结果可展示，但不能据此释放会话。
+                    complete.set(false);
+                    log.debug("查询媒体源读者数失败: {}", e.toString());
                 }
             };
             pinCallbackThread(cb);
-            api().mk_media_source_for_each(null, cb, "", "", "", "");
-        } catch (Throwable t) {
-            log.debug("遍历媒体源失败: {}", t.toString());
+            nativeApi.mk_media_source_for_each(null, cb, "", "", app, stream);
+        } catch (RuntimeException | LinkageError e) {
+            complete.set(false);
+            log.debug("遍历媒体源失败: {}", e.toString());
         }
-        return max.get();
+        return new ReaderSnapshot(counts, complete.get());
+    }
+
+    public record Source(String app, String stream) {}
+
+    public record ReaderSnapshot(Map<Source, Integer> counts, boolean complete) {
+        public ReaderSnapshot {
+            counts = Map.copyOf(counts);
+        }
+
+        public int count(String app, String stream) {
+            return counts.getOrDefault(new Source(app, stream), 0);
+        }
     }
 
     /**

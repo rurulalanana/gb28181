@@ -1,20 +1,15 @@
 package io.github.rurulalanana.starter.common;
 
-/**
- * 码流索引（点播时选哪一路码流）。GB/T 28181—2022 附录 G 规定 SSRC 为
- * {@code 1 位实时/历史 + 5 位域标识 + 4 位域内流标识}，最后 4 位即码流编号：0 主码流、1 子码流。
- * 不指定时只能用域内自增序号，设备按默认策略推流，无法主动选子码流省带宽。
- * {@link #AUTO} 保持原有行为（域内自增序号），不改变现有点播；显式选主/子码流才会改 SSRC。
- */
+/** 点播默认码流。国标通过 SDP 属性选流；单端口的 SSRC 单独分配。 */
 public enum StreamIndex {
 
     /** 自动选择（默认）：SSRC 后 4 位用域内自增序号，即 2016 版做法，兼容性最好。 */
     AUTO("auto", "自动选择", -1),
 
-    /** 2022 版：主码流，SSRC 后 4 位填 0。 */
+    /** 主码流。 */
     STREAM_NUMBER_0("streamnumber:0", "主码流", 0),
 
-    /** 2022 版：子码流，SSRC 后 4 位填 1。 */
+    /** 子码流。 */
     STREAM_NUMBER_1("streamnumber:1", "子码流", 1);
 
     /** 配置值（存库 / 传输用）。 */
@@ -23,7 +18,7 @@ public enum StreamIndex {
     /** 界面显示文案。 */
     private final String label;
 
-    /** 码流编号（SSRC 后 4 位）；{@code -1} 表示自动，用域内自增序号。 */
+    /** 码流编号；{@code -1} 表示自动，用域内自增序号。 */
     private final int streamNumber;
 
     StreamIndex(String value, String label, int streamNumber) {
@@ -42,6 +37,15 @@ public enum StreamIndex {
 
     public int getStreamNumber() {
         return streamNumber;
+    }
+
+    /** 显式选择优先。未指定时，国标可由设备选择，SDK 缺省使用主码流。 */
+    public static int resolve(String configured, Integer requested, boolean sdk) {
+        if (requested != null && requested > 1) {
+            throw BizException.badRequest("码流编号仅支持 0 或 1");
+        }
+        int n = requested != null && requested >= 0 ? requested : of(configured).streamNumber;
+        return sdk ? Math.max(0, n) : n;
     }
 
     /** 按配置值解析；{@code null} / 空 / 非法值都按 {@link #AUTO} 处理。 */
@@ -63,7 +67,7 @@ public enum StreamIndex {
      *
      * <p>依据是国标目录里的 {@code StreamNumberList}（GB/T 28181—2022 A.2.4.3）。
      * <b>这是设备自己声明的能力，是唯一可靠依据</b>：
-     * 2016 版设备不认 SSRC 后 4 位的码流编号，即使平台发出子码流请求，
+     * 部分旧设备不识别选流属性，即使平台发出子码流请求，
      * 设备照样推主码流 —— 用户切了却看不出任何变化，比不给这个选项更糟。
      *
      * <p>因此<b>没上报一律按「不支持」处理</b>：宁可少一个选项，

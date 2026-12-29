@@ -86,10 +86,13 @@ public class RecordPlaybackUnitTest {
         assertTrue("应为回放: " + sdp, sdp.contains("s=Playback"));
         assertTrue("应带 u= 文件路径: " + sdp, sdp.contains("u=/media/record/ch01_0001.mp4"));
         assertTrue("应带录像时间段: " + sdp,
-                sdp.contains("t=2026-10-12T10:00:00 2026-10-12T11:00:00"));
+                sdp.contains("t=" + item.getStartTime().toInstant().getEpochSecond() + " "
+                        + item.getEndTime().toInstant().getEpochSecond() + "\r\n"));
         assertTrue("应为 PS/90000: " + sdp, sdp.contains("a=rtpmap:96 PS/90000"));
         assertTrue("SSRC 首位应为历史位 1: " + sdp, sdp.contains("y=1200000001"));
-        assertTrue("应带文件大小: " + sdp, sdp.contains("a=filesize:104857600"));
+        // 检索响应提供文件大小，回放请求用起止秒数指定请求片段。
+        assertEquals(104857600L, item.getFileSize());
+        assertTrue("应请求接收媒体: " + sdp, sdp.contains("a=recvonly"));
     }
 
     @Test

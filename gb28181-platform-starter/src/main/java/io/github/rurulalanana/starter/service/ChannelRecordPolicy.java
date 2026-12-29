@@ -30,13 +30,13 @@ public class ChannelRecordPolicy {
     private final DeviceService deviceService;
 
     /** 用户手动开启云端录像的通道（{@code gb_channel.cloud_record}）。除用户拨开关外任何地方不许改。 */
-    private final Set<String> enabled = ConcurrentHashMap.newKeySet();
+    private volatile Set<String> enabled = ConcurrentHashMap.newKeySet();
 
     /**
      * 录像计划当前判定「应在录制」的通道（纯内存，不落库）。
      * 计划是「随时间变化的运行时判断」，写回库会污染用户的持久配置；读取时与 {@link #enabled} 取并集。
      */
-    private final Set<String> planActive = ConcurrentHashMap.newKeySet();
+    private volatile Set<String> planActive = Set.of();
 
     /** 是否已完成首次加载（未加载时不应据此判定「不录」）。 */
     private volatile boolean loaded;
@@ -45,16 +45,15 @@ public class ChannelRecordPolicy {
      * 从数据库载入用户的全部手动开关（{@code StreamEventBridge} 挂载事件桥时调用）。
      * 载入前 {@link #isEnabled} 一律返回 false，避免数据未就绪时误判。
      */
-    public void reload() {
+    public synchronized void reload() {
         try {
             Set<String> next = ConcurrentHashMap.newKeySet();
             for (GbChannel ch : deviceService.allChannels()) {
                 if (Boolean.TRUE.equals(ch.getCloudRecord()) && ch.getChannelId() != null) {
-                    next.add(ch.getChannelId());
+                    next.add(ch.getDeviceId() + "/" + ch.getChannelId());
                 }
             }
-            enabled.clear();
-            enabled.addAll(next);
+            enabled = next;
             loaded = true;
             if (!next.isEmpty()) {
                 log.info("已载入 {} 个通道的云端录像开关", next.size());
@@ -107,7 +106,7 @@ public class ChannelRecordPolicy {
     }
 
     /** 用户拨动开关时同步内存镜像（同时由接口写库）。 */
-    public void set(String channelId, boolean on) {
+    public synchronized void set(String channelId, boolean on) {
         if (channelId == null) {
             return;
         }
@@ -127,8 +126,7 @@ public class ChannelRecordPolicy {
     public Set<String> replacePlanActive(Set<String> active) {
         Set<String> next = active == null ? Set.of() : Set.copyOf(active);
         Set<String> before = Set.copyOf(planActive);
-        planActive.clear();
-        planActive.addAll(next);
+        planActive = next;
         // 返回「新进入」的通道，调用方可以据此立即触发开录而不是等下一轮保活
         Set<String> added = new java.util.HashSet<>(next);
         added.removeAll(before);

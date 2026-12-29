@@ -41,6 +41,10 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 public class TlsCertificateService {
 
+    /** 与 Vite 开发代理保持一致，既支持单端口，也支持独立应用名的媒体路径。 */
+    static final String MEDIA_LOCATION = "^/(?:rtp/|(?!api/|record/|assets/)[^/]+/"
+            + "(?:[^/]+[.]live[.]flv|[^/]+/(?:[^/]+/)*[^/]+[.](?:m3u8|ts|m4s))$)";
+
     private static final String CERT_FILE = "server.crt";
 
     private static final String KEY_FILE = "server.key";
@@ -500,7 +504,7 @@ public class TlsCertificateService {
                  * 前端在 HTTPS 下已把媒体地址改成同源（见 resolvePlayUrls.js），由这里转到 ZLM。
                  */
                 + "    # 媒体流：ws-flv / http-flv / hls（ZLM 不支持 TLS，由这里终结）\n"
-                + "    location /rtp/ {\n"
+                + "    location ~ " + MEDIA_LOCATION + " {\n"
                 + "        proxy_pass http://127.0.0.1:" + mediaPort + ";\n"
                 + "        proxy_http_version 1.1;\n"
                 + "        proxy_set_header Host       $host;\n"

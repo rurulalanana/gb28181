@@ -185,14 +185,9 @@ public class DahuaAlarmBridge implements ApplicationRunner {
             return;
         }
         for (GbDevice d : devices) {
-            if (d.getRemoteIp() == null || d.getRemotePort() == null) {
-                continue;
-            }
-            var opt = dahuaCapability.session(d.getDeviceId());
-            if (opt.isEmpty()) {
-                continue;
-            }
-            DahuaSdk.Session session = opt.get();
+            DahuaSdk.Session session = DahuaSdk.get().cachedSession(
+                    d.getDeviceId(), d.getRemoteIp(), d.getRemotePort());
+            if (session == null) continue;
             String key = session.host() + ":" + session.port();
             // 句柄没变且已订阅过就跳过；句柄变了（设备重登）要重新订阅
             Long subscribedHandle = subscribed.get(key);

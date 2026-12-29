@@ -78,6 +78,10 @@ public class HikvisionMediaProvider implements DeviceMediaProvider {
         // 0 主码流，1 子码流（与国标口径一致）
         int streamType = streamNumber == null ? 0 : Math.max(0, Math.min(1, streamNumber));
 
+        int previous = 1 - streamType;
+        if (handles.remove(keyOf(deviceId, channelId, previous)) != null) {
+            streamListener.stopPreview(deviceId, channelNo, previous);
+        }
         int sessionId = streamListener.startPreview(deviceId, channelNo, streamType);
         if (sessionId < 0) {
             throw new IllegalStateException("海康取流失败：设备未响应预览请求（"

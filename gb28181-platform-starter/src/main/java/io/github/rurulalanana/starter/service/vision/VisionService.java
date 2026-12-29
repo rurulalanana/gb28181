@@ -45,6 +45,13 @@ import java.util.concurrent.ConcurrentHashMap;
 public class VisionService {
 
     private final VisionProperties props;
+    private java.util.concurrent.ExecutorService inference;
+
+    @jakarta.annotation.PostConstruct
+    void initializeWorkers() {
+        inference = java.util.concurrent.Executors.newFixedThreadPool(Math.max(1, props.getWorkerThreads()),
+                Thread.ofPlatform().daemon().name("vision-infer-", 0).factory());
+    }
     private final VisionModelRegistry registry;
     private final StreamService streamService;
     private final FfmpegSnapService ffmpegSnapService;
@@ -331,7 +338,7 @@ public class VisionService {
         List<String> scenarioLabels = scenario == null
                 ? List.of() : registry.scenarioLabels(scenario.id());
         VisionPipeline pipeline = new VisionPipeline(detector,
-                pipelineConfig(scenarioLabels), sink, new Roi(List.of()));
+                pipelineConfig(scenarioLabels), sink, new Roi(List.of()), inference);
         ZlmFrameSource source = new ZlmFrameSource(channelKey, tsUrl, props.getFps());
         AutoCloseable detach = pipeline.attach(source);
         running.put(channelKey, new Running(pipeline, detach, modelId, source));
@@ -652,6 +659,11 @@ public class VisionService {
      *
      * <p>只返回通道编码是因为常开集合本来就是按通道编码匹配的。
      */
+    public java.util.Set<String> runningKeys() {
+        return running.keySet().stream().map(key -> key.contains("/") ? key : key + "/" + key)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
     public java.util.Set<String> runningChannelIds() {
         java.util.Set<String> out = new java.util.HashSet<>();
         for (String key : running.keySet()) {
@@ -686,6 +698,18 @@ public class VisionService {
     public void shutdown() {
         for (String key : new ArrayList<>(running.keySet())) {
             stop(key);
+        }
+        if (inference != null) {
+            inference.shutdownNow();
+            try {
+                if (!inference.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)) {
+                    log.warn("推理任务仍未完成，跳过释放使用中的模型");
+                    return;
+                }
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                return;
+            }
         }
         registry.closeAll();
     }

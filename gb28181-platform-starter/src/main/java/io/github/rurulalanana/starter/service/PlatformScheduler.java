@@ -488,6 +488,7 @@ public class PlatformScheduler {
          * 换成一条 IN 查询后只剩 1 条 SQL（DeviceService 内部按 500 分批）。
          */
         java.util.Set<String> shouldRecord = recordPolicy.enabledChannels();
+        negotiatingSince.keySet().retainAll(shouldRecord);
         java.util.Map<String, GbChannel> channelMap = deviceService.channelsByIds(shouldRecord);
         for (String channelId : shouldRecord) {
             try {
@@ -497,9 +498,13 @@ public class PlatformScheduler {
                     negotiatingSince.remove(channelId);
                     continue;
                 }
-                RtpSession session = streamService.liveSession(ch.getDeviceId(), channelId);
+                RtpSession session = streamService.liveSession(ch.getDeviceId(), ch.getChannelId());
+                if (session == null && recordService.isRecording(channelId)) {
+                    negotiatingSince.remove(channelId);
+                    continue;
+                }
                 if (session != null && RtpSession.ONLINE.equals(session.getState())) {
-                    // 流正常在推，无需干预
+                    if (!recordService.isRecording(channelId)) recordService.startRecordingDirect(channelId);
                     negotiatingSince.remove(channelId);
                     continue;
                 }
@@ -518,7 +523,10 @@ public class PlatformScheduler {
                 }
                 // 两种情况走到这里：压根没会话，或协商已超时 → 建流并重置计时
                 negotiatingSince.put(channelId, now);
-                streamService.startLive(ch.getDeviceId(), channelId);
+                var live = streamService.startLive(ch.getDeviceId(), ch.getChannelId());
+                if (live != null && RtpSession.ONLINE.equals(live.getState()) && !recordService.isRecording(channelId)) {
+                    recordService.startRecordingDirect(channelId);
+                }
             } catch (Exception e) {
                 // 设备无响应/通道离线很常见，不刷 WARN，下个周期自然重试
                 log.debug("云端录像保活拉流失败: channel={} {}", channelId, e.getMessage());
@@ -536,37 +544,13 @@ public class PlatformScheduler {
      */
     private void stopRecordingsNotNeeded() {
         java.util.Set<String> shouldRecord = recordPolicy.enabledChannels();
-        RecordService rs = recordService;
-        for (RtpSession session : sessionsSnapshot()) {
+        for (String key : recordService.automaticKeys()) {
+            if (shouldRecord.contains(key)) continue;
             try {
-                String channelId = session == null ? null : session.getChannelId();
-                // 只处理实时会话：回放/下载会话不涉及录像
-                if (channelId == null || session.getType() == null || session.getType().historical()) {
-                    continue;
-                }
-                if (shouldRecord.contains(channelId)) {
-                    continue;
-                }
-                if (!rs.isRecording(channelId)) {
-                    continue;
-                }
-                log.info("通道 {} 已不在录像时段/开关已关，停止录像并归档", channelId);
-                rs.stopCloudRecord(channelId);
+                recordService.stopCloudRecord(key);
             } catch (Exception e) {
-                log.warn("停止多余录像失败: channel={} {}",
-                        session == null ? "?" : session.getChannelId(), e.getMessage());
+                log.warn("停止自动录像失败: {} {}", key, e.getMessage());
             }
-        }
-    }
-
-    /** 当前会话快照（会话管理器未就绪时返回空列表）。 */
-    private java.util.Collection<RtpSession> sessionsSnapshot() {
-        try {
-            java.util.List<RtpSession> list = streamService.sessions();
-            return list == null ? java.util.List.of() : list;
-        } catch (Exception e) {
-            log.debug("读取会话列表失败: {}", e.getMessage());
-            return java.util.List.of();
         }
     }
 

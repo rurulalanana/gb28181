@@ -29,7 +29,8 @@ public class Gb28181PlatformConfiguration {
                                                      ObjectProvider<RuntimeConfigService> configProvider,
                                                      ObjectProvider<AccessControlService> aclProvider,
                                                      ObjectProvider<CascadeParentRegistry> cascadeParentProvider,
-                                                     ObjectProvider<io.github.rurulalanana.starter.service.vision.VisionService> visionProvider) {
+                                                     ObjectProvider<io.github.rurulalanana.starter.service.vision.VisionService> visionProvider,
+                                                     ObjectProvider<io.github.rurulalanana.starter.service.ChannelRecordPolicy> records) {
         MediaServerProperties.MediaServerPropertiesBuilder builder = MediaServerProperties.builder()
                 .platformId(props.getPlatformId())
                 .sipHost(props.getSipHost())
@@ -102,7 +103,10 @@ public class Gb28181PlatformConfiguration {
         platform.mediaService().setStreamConsumerChecker((deviceId, channelId) -> {
             io.github.rurulalanana.starter.service.vision.VisionService vision =
                     visionProvider.getIfAvailable();
-            return vision != null && vision.isRunningChannel(channelId);
+            String key = deviceId + "/" + channelId;
+            var policy = records.getIfAvailable();
+            return (policy != null && policy.isEnabled(key)) || (vision != null && (vision.isRunning(key)
+                    || (deviceId.equals(channelId) && vision.isRunning(channelId))));
         });
         log.info("GB28181 平台已启动：SIP {}:{} / 媒体 http={} rtmp={} rtsp={} rtc={} / RTP收流={}",
                 props.getSipHost(), props.getSipPort(),

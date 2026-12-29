@@ -12,18 +12,15 @@ import io.github.rurulalanana.gb28181.sip.zlm.ZlmMediaServer;
 import io.github.rurulalanana.starter.common.BizException;
 import io.github.rurulalanana.starter.common.StreamIndex;
 import io.github.rurulalanana.starter.common.TimeFormats;
-import io.github.rurulalanana.starter.config.Gb28181Properties;
 import io.github.rurulalanana.starter.dto.PageQuery;
+import io.github.rurulalanana.starter.dto.DeviceRef;
 import io.github.rurulalanana.starter.entity.GbChannel;
 import io.github.rurulalanana.starter.entity.GbDevice;
 import io.github.rurulalanana.starter.entity.GbStream;
 import io.github.rurulalanana.starter.mapper.GbStreamMapper;
 import io.github.rurulalanana.starter.vo.StreamListVo;
 import io.github.rurulalanana.starter.vo.StreamVo;
-import io.github.rurulalanana.deviceaccess.DeviceAccessProvider;
-import io.github.rurulalanana.deviceaccess.DeviceContext;
 import io.github.rurulalanana.deviceaccess.DeviceKind;
-import io.github.rurulalanana.deviceaccess.DeviceMediaProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -42,35 +39,15 @@ import java.util.List;
 public class StreamService {
 
     private final Gb28181MediaPlatform platform;
-    private final Gb28181Properties props;
+    private final StreamViewAssembler views;
     private final GbStreamMapper streamMapper;
     private final DeviceService deviceService;
     private final SipRegistryHealer registryHealer;
 
-    /**
-     * 各通道上一次点播用的码流编号。
-     *
-     * <p><b>为什么需要单独记</b>：码流编号是 INVITE 时写进 SSRC 后 4 位的，
-     * 而 {@code AUTO} 模式下这 4 位是域内自增序号 —— 光看会话的 SSRC
-     * 无法反推出「用户当时要的是哪一路码流」。不记的话，
-     * 从子码流切回主码流会命中复用分支，画面还是子码流，且不报任何错。
-     *
-     * <p>只存内存：会话本身也在内存（{@code RtpSessionManager}），
-     * 进程重启后两者一起丢，不存在不一致。
-     */
-    private final java.util.Map<String, Integer> requestedStreams =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private final ChannelLocks liveLocks = new ChannelLocks();
+    private final PlaybackCoordinator playback;
 
-    /** 码流记录的键：与 {@code gb_stream.stream_key} 同构。 */
-    private static String streamKey(String deviceId, String channel) {
-        return deviceId + "/" + channel;
-    }
-
-    /** 非国标设备的接入实现（大华 SDK 等）：点播要拿它的 RTSP 地址。 */
-    private final DeviceAccessRegistry accessRegistry;
-
-    /** 非国标设备的取流实现（SDK 裸流 / ISUP 推流 / RTSP 代理）。 */
-    private final DeviceMediaRegistry mediaRegistry;
+    private final VendorStreamGateway vendors;
 
     /** 常开判定（录像中 / on_demand=false / 正在视觉检测），与厂商取流回收共用。 */
     private final StreamKeepAlive streamKeepAlive;
@@ -90,48 +67,38 @@ public class StreamService {
     /**
      * 平台主动点播。
      *
-     * @param streamNumber 码流编号（GB/T 28181—2022 附录 G：SSRC 后 4 位）；
+     * @param streamNumber 点播码流编号，单端口下不占用 SSRC 序号；
      *                     {@code null} 表示按设备配置的码流索引取值
      */
     public GbStream startLive(String deviceId, String channelId, Integer streamNumber) {
-        String channel = (channelId == null || channelId.isBlank()) ? deviceId : channelId;
+        String channel = DeviceRef.channelOf(deviceId, channelId);
 
-        /*
-         * SDK 直连设备（大华等）没有 SIP 点播：它不接 INVITE、不会向平台推 RTP。
-         * 以前这里不做区分，一律走 platform.mediaService().play(...)，
-         * 结果在编码校验那一步就抛「非法的 20 位设备编码: 10001-1」——
-         * 因为大华的通道号 {@code 10001-1} 本来就不是国标 20 位编码。
-         * 这类设备必须由平台给出 RTSP 地址、让 ZLM 反向去拉（见 startSdkLive）。
-         */
-        DeviceKind kind = kindOf(deviceId);
+        return liveLocks.with(deviceId + "/" + channel, () -> startLiveLocked(deviceId, channel, streamNumber));
+    }
+
+    private GbStream startLiveLocked(String deviceId, String channel, Integer streamNumber) {
+        GbDevice device = deviceService.findDevice(deviceId);
+        DeviceKind kind = device == null ? DeviceKind.GB28181 : DeviceKind.of(device.getSource());
+        int resolvedStreamNumber = StreamIndex.resolve(device == null ? null : device.getStreamIndex(),
+                streamNumber, kind != DeviceKind.GB28181);
         if (kind != DeviceKind.GB28181) {
-            return startSdkLive(deviceId, channel, kind, streamNumber);
+            requireChannelOnline(deviceId, channel);
+            GbStream stream = vendors.live(deviceId, channel, kind, resolvedStreamNumber);
+            deviceService.setChannelStream(deviceId, channel, stream.getStreamKey());
+            return stream;
         }
-
         RtpSession existing = platform.sessionManager().getByChannel(deviceId, channel);
-        if (existing != null && !streamMatches(deviceId, channel, streamNumber)) {
-            /*
-             * 用户换了码流：SSRC 后 4 位在 INVITE 时就定死了，改不了，
-             * 必须停掉旧会话重新点播。不停的话复用分支会把上一路码流的会话直接返回，
-             * 界面表现为「切了子码流但画面/带宽完全没变」，而且没有任何报错。
-             */
-            log.info("码流切换，重建点播会话: channel={} {} -> {}", channel,
-                    requestedStreams.get(streamKey(deviceId, channel)), streamNumber);
-            stop(deviceId, channel);
-            existing = platform.sessionManager().getByChannel(deviceId, channel);
-        }
-        if (existing != null && isReusable(existing)) {
+        boolean switching = existing != null && existing.getStreamNumber() != resolvedStreamNumber;
+        if (!switching && isReusable(existing)) {
             // 已有点播：直接复用，避免重复 INVITE 造成设备侧抖动
             return toStream(existing, GbStream.TYPE_LIVE);
         }
-        GbChannel ch = deviceService.findChannel(deviceId, channel);
-        if (ch != null && !ch.isOnline()) {
-            throw BizException.badRequest("通道不在线：" + channel);
-        }
+        GbChannel ch = requireChannelOnline(deviceId, channel);
         // 无活会话但设备侧可能仍在推上一轮的流（下级平台收 BYE 不停止）。
         // 此时直接发 INVITE 会让设备为同一通道开第二路推流 —— 实测 LiveGBS 每路约 3 Mbps，
         // 多点几次就攒成多路。先把已在推的那路认领回来。
-        RtpSession adopted = platform.sessionManager().reclaimOrphanForChannel(deviceId, channel);
+        RtpSession adopted = switching || resolvedStreamNumber >= 0 ? null
+                : platform.sessionManager().reclaimOrphanForChannel(deviceId, channel);
         if (adopted != null) {
             GbStream stream = toStream(adopted, GbStream.TYPE_LIVE);
             save(stream);
@@ -141,123 +108,17 @@ public class StreamService {
         // 平台重启后 SIP 注册表为空（纯内存），设备要到下次心跳才自愈，
         // 空窗内点播会报「设备未注册或会话已失效」；按库里地址先补一次。
         healRegistryIfNeeded(ch);
-        int resolvedStreamNumber = resolveStreamNumber(deviceId, streamNumber);
         RtpSession session = platform.mediaService().play(deviceId, channel, resolvedStreamNumber);
-        // 记下本次用的码流，供下次复用判断（见 requestedStreams 注释）
-        requestedStreams.put(streamKey(deviceId, channel), resolvedStreamNumber);
         GbStream stream = toStream(session, GbStream.TYPE_LIVE);
         save(stream);
         deviceService.setChannelStream(deviceId, channel, stream.getStreamKey());
         return stream;
     }
 
-    /**
-     * 已有点播会话是否就是用户这次要的码流。
-     *
-     * <p>没显式指定（{@code null}/{@code <0}，即「自动」）时一律视为匹配：
-     * 「自动」不改变码流，不该因为用户重新点了同一个通道就拆会话。
-     * 没有历史记录时也返回 {@code true} —— 那意味着会话是上次进程遗留的，
-     * 按可复用处理比每次重建更安全（重建会多发一次 INVITE）。
-     */
-    private boolean streamMatches(String deviceId, String channel, Integer requested) {
-        if (requested == null || requested < 0) {
-            return true;
-        }
-        Integer last = requestedStreams.get(streamKey(deviceId, channel));
-        return last == null || last.equals(requested);
-    }
-
-    /**
-     * 决定本次点播用的码流编号：请求显式值 &gt; 设备配置的码流索引 &gt; 自动。
-     * 「自动」返回 {@code -1}，由 SIP 层用域内自增序号填 SSRC 后 4 位（2016 行为）。
-     */
-    private int resolveStreamNumber(String deviceId, Integer requested) {
-        if (requested != null && requested >= 0) {
-            return requested;
-        }
-        GbDevice device = deviceService.findDevice(deviceId);
-        if (device == null) {
-            return -1;
-        }
-        return StreamIndex.of(device.getStreamIndex()).getStreamNumber();
-    }
-
-    /**
-     * SDK 直连设备（大华等）的实时点播。
-     *
-     * <h3>两条路径，按「有没有 SDK 会话」自动选</h3>
-     * <ol>
-     *   <li><b>SDK 取流</b>（有会话时优先）—— SDK 拿国标 PS → 打 RTP → 灌 ZLM 的
-     *       国标收流端口。走的是<b>已建立的登录会话</b>，方向与主动注册一致，
-     *       天然穿透 NAT；ZLM 侧与国标设备完全同一条链路。</li>
-     *   <li><b>RTSP 代理</b>（无会话时）—— 由 ZLM 反向拉设备的
-     *       {@code rtsp://<ip>:554/...}。局域网可用，但设备在 NAT 后时 554 不可达
-     *       （实测 554/37777/80 从公网全部连不上），会一直重试出不了图。</li>
-     * </ol>
-     * 之所以不再「一律走 RTSP」：那正是「主动注册成功了、设备也在线、
-     * 但一点播就播不出来」的根因 —— 控制指令走通了主动注册连接，
-     * 播放却在反向连设备的 554。
-     */
-    /**
-     * 非国标设备点播：交给对应接入方式的 {@link DeviceMediaProvider} 建流。
-     *
-     * <p>厂商实现自己决定用哪条路（大华：有会话走 SDK 裸流、否则 RTSP 代理；
-     * 海康：ISUP 推流或 SDK 取流）。本方法只负责「把结果落库 + 拼播放地址」，
-     * 与厂商无关 —— 这是接第二个厂商时唯一需要保证的不变量。
-     *
-     * <p>状态取值由 provider 的 transport 决定：
-     * <ul>
-     *   <li>{@code SDK} / {@code ISUP} —— 平台自己建流，首帧已就绪，直接 ONLINE</li>
-     *   <li>其它（如 {@code TCP} 代理）—— 先 NEGOTIATING，由 ZLM 流上线事件改 ONLINE</li>
-     * </ul>
-     */
-    private GbStream startSdkLive(String deviceId, String channel,
-                                  DeviceKind kind, Integer streamNumber) {
+    private GbChannel requireChannelOnline(String deviceId, String channel) {
         GbChannel ch = deviceService.findChannel(deviceId, channel);
-        if (ch != null && !ch.isOnline()) {
-            throw BizException.badRequest("通道不在线：" + channel);
-        }
-        DeviceMediaProvider provider = mediaRegistry.require(kind);
-        if (!provider.available(deviceId)) {
-            throw BizException.badRequest("设备当前不可取流（无活跃会话）：" + deviceId);
-        }
-        ZlmMediaServer media = platform.mediaServer();
-        if (media == null) {
-            throw BizException.badRequest("媒体服务未启动");
-        }
-
-        DeviceMediaProvider.StreamHandle handle;
-        try {
-            handle = provider.start(deviceId, channel, streamNumber);
-        } catch (IllegalStateException | IllegalArgumentException e) {
-            throw BizException.badRequest(e.getMessage() == null
-                    ? "设备取流失败" : e.getMessage());
-        }
-
-        boolean selfPublished = TRANSPORT_SDK.equalsIgnoreCase(handle.transport());
-        GbStream s = new GbStream();
-        s.setStreamKey(deviceId + "/" + channel);
-        s.setDeviceId(deviceId);
-        s.setChannelId(channel);
-        s.setStreamName(handle.stream());
-        s.setApp(handle.app());
-        s.setStreamType(GbStream.TYPE_LIVE);
-        s.setState(selfPublished ? RtpSession.ONLINE : RtpSession.NEGOTIATING);
-        s.setTransport(handle.transport());
-        s.setStartTime(LocalDateTime.now());
-        s.setUpdateTime(LocalDateTime.now());
-        PlayUrls urls = media.playUrls(handle.app(), handle.stream());
-        s.setHttpFlv(urls.getHttpFlv());
-        s.setWsFlv(urls.getWsFlv());
-        s.setHls(urls.getHls());
-        s.setWebrtc(urls.getWebrtc());
-        s.setRtsp(urls.getRtsp());
-        s.setRtmp(urls.getRtmp());
-        save(s);
-        deviceService.setChannelStream(deviceId, channel, s.getStreamKey());
-        log.info("设备点播已发起: {}/{} transport={} 码流={}", deviceId, channel,
-                handle.transport(), streamNumber == null ? "auto" : streamNumber);
-        return s;
+        if (ch != null && !ch.isOnline()) throw BizException.badRequest("通道不在线：" + channel);
+        return ch;
     }
 
     /**
@@ -275,77 +136,6 @@ public class StreamService {
     }
 
     /**
-     * SDK 直连设备的回放：由 ZLM 反向拉设备的 RTSP 回放流。
-     *
-     * <p>大华的 RTSP 回放地址与实时地址是**同一套语法但不同路径**：
-     * <pre>
-     *   实时  rtsp://user:pass@ip:554/cam/realmonitor?channel=1&subtype=0
-     *   回放  rtsp://user:pass@ip:554/cam/playback?channel=1&subtype=0&starttime=2026_11_02_00_00_00&endtime=2026_11_02_01_00_00
-     * </pre>
-     * 注意时间是下划线分隔且**不能带 T 与冒号**；写成国标的 ISO 格式设备会直接 401/404。
-     *
-     * <p>回放流名带 {@code _playback} 后缀：与直播共存时两者是独立媒体源，
-     * 共用流名会让后拉的那路覆盖前一路（实测表现为「点回放，实时画面被顶掉」）。
-     */
-    private GbStream startSdkPlayback(String deviceId, String channel, RecordItem item,
-                                      DeviceKind kind) {
-        if (item == null || item.getStartTime() == null || item.getEndTime() == null) {
-            throw BizException.badRequest("回放需要录像段的起止时间");
-        }
-        GbDevice device = deviceService.findDevice(deviceId);
-        if (device == null) {
-            throw BizException.notFound("设备不存在：" + deviceId);
-        }
-        DeviceAccessProvider provider = accessRegistry.require(kind);
-        DeviceContext ctx = new DeviceContext(
-                device.getDeviceId(), device.getRemoteIp(),
-                device.getRemotePort() == null ? 0 : device.getRemotePort(),
-                device.getUsername(), device.getPassword(),
-                device.getChannelCount() == null ? 0 : device.getChannelCount());
-        if (!ctx.connectable()) {
-            throw BizException.badRequest("设备连接信息不完整（host/port/账号）：" + deviceId);
-        }
-        java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
-        String url = provider.playbackStreamUri(ctx, channel,
-                sdf.format(item.getStartTime()), sdf.format(item.getEndTime()));
-        if (url == null || url.isBlank()) {
-            throw BizException.badRequest("设备未提供回放地址（检查时间格式与通道号）：" + channel);
-        }
-        ZlmMediaServer media = platform.mediaServer();
-        if (media == null) {
-            throw BizException.badRequest("媒体服务未启动");
-        }
-        String app = deviceId;
-        String streamName = channel + "_playback";
-        if (!media.startProxy(app, streamName, url, false)) {
-            throw BizException.badRequest("媒体服务拉取回放流失败（检查设备是否开启 RTSP）：" + url);
-        }
-
-        GbStream s = new GbStream();
-        s.setStreamKey(deviceId + "/" + streamName);
-        s.setDeviceId(deviceId);
-        s.setChannelId(channel);
-        s.setStreamName(streamName);
-        s.setApp(app);
-        s.setStreamType(GbStream.TYPE_PLAYBACK);
-        s.setState(RtpSession.NEGOTIATING);
-        s.setTransport("TCP");
-        s.setStartTime(LocalDateTime.now());
-        s.setUpdateTime(LocalDateTime.now());
-        PlayUrls urls = media.playUrls(app, streamName);
-        s.setHttpFlv(urls.getHttpFlv());
-        s.setWsFlv(urls.getWsFlv());
-        s.setHls(urls.getHls());
-        s.setWebrtc(urls.getWebrtc());
-        s.setRtsp(urls.getRtsp());
-        s.setRtmp(urls.getRtmp());
-        save(s);
-        log.info("SDK 设备回放已发起: {}/{} <- {}", app, streamName,
-                url.replaceAll("//[^@]*@", "//***@"));
-        return s;
-    }
-
-    /**
      * 既有会话能否直接复用给新的点播请求，三条缺一不可：
      * 类型必须是直播（键上可能残留历史会话，实测复用后返回的 {@code filePath} 指向录像文件）；
      * 状态不能是 CLOSED；流必须真的在推（流下线只置 NEGOTIATING 不置 CLOSED，
@@ -359,6 +149,8 @@ public class StreamService {
             return false;
         }
         // 已 ONLINE 说明 ZLM 已解出轨道，可直接复用；NEGOTIATING 需实测是否有流
+        if (RtpSession.NEGOTIATING.equals(session.getState())
+                && System.currentTimeMillis() - session.getCreatedAt() < 5_000L) return true;
         if (RtpSession.ONLINE.equals(session.getState())) {
             return true;
         }
@@ -372,7 +164,7 @@ public class StreamService {
      * @return 会话；不存在或已 CLOSED 时返回 {@code null}
      */
     public RtpSession liveSession(String deviceId, String channelId) {
-        String channel = (channelId == null || channelId.isBlank()) ? deviceId : channelId;
+        String channel = DeviceRef.channelOf(deviceId, channelId);
         RtpSession s = platform.sessionManager().getByChannel(deviceId, channel);
         return s == null || RtpSession.CLOSED.equals(s.getState()) ? null : s;
     }
@@ -434,7 +226,7 @@ public class StreamService {
      */
     public GbStream startPlayback(String deviceId, String channelId, RecordItem item,
                                   int downloadSpeed, boolean asDownload) {
-        String channel = (channelId == null || channelId.isBlank()) ? deviceId : channelId;
+        String channel = DeviceRef.channelOf(deviceId, channelId);
 
         /*
          * SDK 直连设备（大华等）的回放同样是「让 ZLM 去拉」而不是「让设备推」。
@@ -442,9 +234,16 @@ public class StreamService {
          * 在国标编码校验处抛「非法的 20 位设备编码」——
          * 与实时点播踩的是同一个坑，只是回放这条更晚才发现。
          */
-        DeviceKind playbackKind = kindOf(deviceId);
-        if (playbackKind != DeviceKind.GB28181) {
-            return startSdkPlayback(deviceId, channel, item, playbackKind);
+        String key = RtpSessionManager.sessionKey(deviceId, channel, MediaType.PLAYBACK);
+        return playback.with(key, () -> startPlaybackLocked(deviceId, channel, item, downloadSpeed, asDownload, key));
+    }
+
+    private GbStream startPlaybackLocked(String deviceId, String channel, RecordItem item,
+                                         int downloadSpeed, boolean asDownload, String key) {
+        if (isDownloadLocked(key)) throw BizException.badRequest("该通道正在后台下载，请等下载完成或先取消");
+        GbDevice device = deviceService.findDevice(deviceId);
+        if (device != null && DeviceKind.of(device.getSource()) != DeviceKind.GB28181) {
+            return vendors.playback(device, channel, item);
         }
 
         RtpSession existing = platform.sessionManager()
@@ -473,11 +272,6 @@ public class StreamService {
              * {@code RtpSessionManager#sessionKey}（编码缺失时 app/stream 会互相回退），
              * 拼错的锁永远锁不住，比没有锁更糟。
              */
-            if (isDownloadLocked(existing.getSessionKey())) {
-                throw BizException.badRequest(
-                        "该通道正在后台下载，无法同时回放或倍速播放；"
-                                + "请等下载完成，或先在「下载任务」里取消");
-            }
             if (same) {
                 log.info("回放需提速到 {}x，重建会话: {} {}", downloadSpeed, deviceId, channel);
             } else {
@@ -498,13 +292,6 @@ public class StreamService {
     }
 
     /**
-     * 被后台下载占用的回放会话键。
-     * 下载与回放共用一路回放流，而回放会话同通道只有一个：允许另开回放会把会话顶掉、下载断流，
-     * 产物只有开头一小段（这是「下载时长不够」最主要的原因），所以从源头拒绝。
-     */
-    private final java.util.Set<String> downloadLocks = java.util.concurrent.ConcurrentHashMap.newKeySet();
-
-    /**
      * 各会话「最近一次确认有观众」的时刻（毫秒）。
      * {@code readerCount()} 是瞬时值：播放器重连的几百毫秒间隙、SourceBuffer 写入阻塞、
      * ZLM 多协议源瞬时不一致都会读到 0，只看一次采样就会把正在看的流关掉（前端反复重连、重新缓冲）。
@@ -519,23 +306,9 @@ public class StreamService {
         }
     }
 
-    /** 标记该会话正被下载占用（重复调用无副作用）。 */
-    public void lockForDownload(String sessionKey) {
-        if (sessionKey != null && !sessionKey.isBlank()) {
-            downloadLocks.add(sessionKey);
-        }
-    }
-
-    /** 解除下载占用（下载收尾/取消/失败都要调用，否则该通道回放会被长期拒之门外）。 */
-    public void unlockDownload(String sessionKey) {
-        if (sessionKey != null) {
-            downloadLocks.remove(sessionKey);
-        }
-    }
-
     /** 该会话是否正被下载占用。 */
     public boolean isDownloadLocked(String sessionKey) {
-        return sessionKey != null && downloadLocks.contains(sessionKey);
+        return playback.downloading(sessionKey);
     }
 
     /** 开始历史回放（设备直连：设备编码即通道编码）。 */
@@ -572,30 +345,14 @@ public class StreamService {
      * @return 是否找到并关闭了会话
      */
     public boolean stop(String deviceId, String channelId) {
-        String channel = (channelId == null || channelId.isBlank()) ? deviceId : channelId;
-        /*
-         * SDK 直连设备没有 RTP 会话，走不到 mediaService().stop()。
-         * 不单独处理的话，停止点播会「接口回成功但流一直在」——
-         * ZLM 的代理玩家还拉着设备，设备侧多一路 RTSP 连接，直到进程退出。
-         */
-        if (kindOf(deviceId) != DeviceKind.GB28181) {
-            ZlmMediaServer media = platform.mediaServer();
-            if (media == null) {
-                return false;
-            }
-            /*
-             * 两条 SDK 路径都要收：
-             *   · RTSP 代理   → stopProxy + closeMediaSource
-             *   · SDK 取流    → 对应 provider 的 stop（它会自己释放媒体源）
-             * 只收其中一条会留下「接口回成功但设备还在被取流」。
-             */
-            DeviceMediaProvider provider = mediaRegistry.find(kindOf(deviceId));
-            if (provider != null) {
-                provider.stop(deviceId, channel);
-            }
-            media.stopProxy(deviceId, channel);
-            media.closeMediaSource(deviceId, channel);
-            requestedStreams.remove(streamKey(deviceId, channel));
+        String channel = DeviceRef.channelOf(deviceId, channelId);
+        return liveLocks.with(deviceId + "/" + channel, () -> stopLiveLocked(deviceId, channel));
+    }
+
+    private boolean stopLiveLocked(String deviceId, String channel) {
+        DeviceKind kind = kindOf(deviceId);
+        if (kind != DeviceKind.GB28181) {
+            vendors.stopLive(kind, deviceId, channel);
             markClosed(deviceId + "/" + channel);
             /*
              * 必须显式清通道的 stream_id：它是通道列表判断「有流 / 显示停止按钮」的依据。
@@ -605,8 +362,7 @@ public class StreamService {
             deviceService.setChannelStream(deviceId, channel, null);
             return true;
         }
-        requestedStreams.remove(streamKey(deviceId, channel));
-        return platform.mediaService().stop(deviceId, channelId);
+        return platform.mediaService().stop(deviceId, channel);
     }
 
     /** 停止某通道的流（设备直连：设备编码即通道编码）。 */
@@ -621,7 +377,107 @@ public class StreamService {
      * @param type {@code null} 或 {@link MediaType#REALTIME} 等价于 {@link #stop(String, String)}
      */
     public boolean stop(String deviceId, String channelId, MediaType type) {
-        return platform.mediaService().stop(deviceId, channelId, type);
+        if (type == null || type == MediaType.REALTIME) return stop(deviceId, channelId);
+        String channel = DeviceRef.channelOf(deviceId, channelId);
+        String key = RtpSessionManager.sessionKey(deviceId, channel, type);
+        return playback.with(key, () -> {
+            if (isDownloadLocked(key)) return false;
+            if (type == MediaType.PLAYBACK && sessionByKey(key) == null) {
+                return stopProxyPlayback(findByStreamKey(key));
+            }
+            return platform.mediaService().stop(deviceId, channel, type);
+        });
+    }
+
+    /** 显式流标识优先且不得回退。仅有裸通道时，跨协议也必须唯一。 */
+    public PlaybackTarget resolvePlayback(String streamId, String serial, String code) {
+        boolean hasKey = streamId != null && !streamId.isBlank();
+        boolean hasOwner = serial != null && !serial.isBlank();
+        boolean hasChannel = code != null && !code.isBlank();
+        if (!hasKey && !hasOwner) {
+            if (!hasChannel) return null;
+            var matches = new ArrayList<PlaybackTarget>();
+            for (var s : sessions()) {
+                if (historical(s) && code.equals(s.getChannelId())) matches.add(new PlaybackTarget.Sip(s));
+            }
+            for (var row : proxyPlaybacks()) {
+                if (code.equals(row.getChannelId())) matches.add(new PlaybackTarget.Proxy(row));
+            }
+            return matches.size() == 1 ? matches.get(0) : null;
+        }
+        String key = hasKey ? streamId
+                : RtpSessionManager.sessionKey(serial, DeviceRef.channelOf(serial, code), MediaType.PLAYBACK);
+        RtpSession session = key.contains("/") ? sessionByKey(key) : findSession(key);
+        PlaybackTarget target;
+        if (session != null) {
+            if (!historical(session)) return null;
+            target = new PlaybackTarget.Sip(session);
+        } else {
+            GbStream row = findByStreamKey(key);
+            if (!vendors.ownsPlayback(row)) return null;
+            target = new PlaybackTarget.Proxy(row);
+        }
+        if (hasOwner && !serial.equals(target.device())) return null;
+        if (hasChannel && !code.equals(target.channel())) return null;
+        return target;
+    }
+
+    private static boolean historical(RtpSession s) {
+        return s.getType() != null && s.getType().historical() && !RtpSession.CLOSED.equals(s.getState());
+    }
+
+    public StreamVo describePlayback(PlaybackTarget target) {
+        return switch (target) {
+            case PlaybackTarget.Sip sip -> describe(sip.session());
+            case PlaybackTarget.Proxy proxy -> describeStored(proxy.row());
+        };
+    }
+
+    /** 解析到停流之间可能已经切换了录像段。持锁复查会话身份，避免关闭新一轮。 */
+    public boolean stopPlayback(PlaybackTarget target) {
+        return playback.with(target.key(), () -> {
+            if (isDownloadLocked(target.key())) return false;
+            if (target instanceof PlaybackTarget.Sip sip) {
+                return historical(sip.session()) && sessionByKey(target.key()) == sip.session()
+                        && platform.mediaService().stop(target.device(), target.channel(), sip.session().getType());
+            }
+            GbStream current = findByStreamKey(target.key());
+            return current != null && java.util.Objects.equals(current.getStartTime(),
+                    ((PlaybackTarget.Proxy) target).row().getStartTime()) && stopProxyPlayback(current);
+        });
+    }
+
+    public void controlPlayback(RtpSession session, Gb28181MediaService.PlaybackCommand command,
+                                long seekSecond, float scale) {
+        if (!historical(session) || session.getCallId() == null) throw BizException.badRequest("回放会话不存在");
+        playback.with(session.getSessionKey(), () -> {
+            if (isDownloadLocked(session.getSessionKey())) throw BizException.badRequest("下载进行中，暂时无法控制回放");
+            if (sessionByKey(session.getSessionKey()) != session) throw BizException.badRequest("回放会话已切换");
+            platform.mediaService().playbackControl(session.getDeviceId(), session.getCallId(), command, seekSecond, scale);
+            return null;
+        });
+    }
+
+    private boolean stopProxyPlayback(GbStream row) {
+        if (!vendors.stopPlayback(row)) return false;
+        forgetViewers(row.getStreamKey());
+        return true;
+    }
+
+    private List<GbStream> proxyPlaybacks() {
+        return activeRows(GbStream.TYPE_PLAYBACK).stream().filter(vendors::ownsPlayback).toList();
+    }
+
+    /** 列表只读取展示与归属所需字段。地址在当前页根据 ZLM 实际坐标生成。 */
+    private List<GbStream> activeRows(String type) {
+        return streamMapper.selectList(Wrappers.<GbStream>lambdaQuery()
+                .select(GbStream::getStreamKey, GbStream::getDeviceId, GbStream::getChannelId,
+                        GbStream::getApp, GbStream::getStreamName, GbStream::getStreamType,
+                        GbStream::getState, GbStream::getTransport, GbStream::getStartTime)
+                .eq(GbStream::getStreamType, type)
+                .ne(GbStream::getState, GbStream.STATE_CLOSED)
+                .isNull(GbStream.TYPE_PLAYBACK.equals(type), GbStream::getRtpPort)
+                .orderByDesc(GbStream::getStartTime).orderByAsc(GbStream::getStreamKey));
     }
 
     /**
@@ -638,27 +494,37 @@ public class StreamService {
         }
         RtpSession session = platform.sessionManager()
                 .getByChannel(deviceId == null ? channelId : deviceId, channelId, MediaType.PLAYBACK);
-        if (session != null) {
-            return session;
-        }
-        /* 兜底：按通道编码找回放类型的会话。只认 PLAYBACK，绝不能退化成任意类型（那就又抓回直播了）。 */
+        if (deviceId != null && !deviceId.isBlank()) return session;
+        RtpSession match = null;
         for (RtpSession s : sessions()) {
-            if (channelId.equals(s.getChannelId())
-                    && s.getType() == MediaType.PLAYBACK
+            if (channelId.equals(s.getChannelId()) && s.getType() == MediaType.PLAYBACK
                     && !RtpSession.CLOSED.equals(s.getState())) {
-                return s;
+                if (match != null) return null;
+                match = s;
             }
         }
-        return null;
+        return match;
     }
 
     /** 停止全部流。 */
     public int stopAll() {
-        List<RtpSession> sessions = new ArrayList<>(platform.sessionManager().sessions());
+        List<RtpSession> sessions = sessions();
+        var seen = new java.util.HashSet<String>();
+        int stopped = 0;
         for (RtpSession s : sessions) {
-            stop(s.getDeviceId(), s.getChannelId());
+            seen.add(s.getSessionKey());
+            if (historical(s) ? stopPlayback(new PlaybackTarget.Sip(s))
+                    : stop(s.getDeviceId(), s.getChannelId())) stopped++;
         }
-        return sessions.size();
+        for (GbStream row : liveRowsNotIn(seen)) {
+            if (kindOf(row.getDeviceId()) != DeviceKind.GB28181 && stop(row.getDeviceId(), row.getChannelId())) {
+                stopped++;
+            }
+        }
+        for (GbStream row : proxyPlaybacks()) {
+            if (stopPlayback(new PlaybackTarget.Proxy(row))) stopped++;
+        }
+        return stopped;
     }
 
     /** 按 Call-ID 停止（BYE 处理路径）。 */
@@ -711,16 +577,14 @@ public class StreamService {
         if (session != null) {
             return session;
         }
-        session = session(streamId);
-        if (session != null) {
-            return session;
-        }
+        RtpSession match = null;
         for (RtpSession s : sessions()) {
-            if (streamId.equals(s.getStream())) {
-                return s;
+            if (streamId.equals(s.getStream()) || streamId.equals(s.getChannelId())) {
+                if (match != null) return null;
+                match = s;
             }
         }
-        return null;
+        return match;
     }
 
     /** 录像服务（ZLM 录制器）；未启用时返回 {@code null}。 */
@@ -753,49 +617,11 @@ public class StreamService {
 
     /** 会话 → 返回体。 */
     public StreamVo describe(RtpSession session) {
-        StreamVo vo = new StreamVo();
-        if (session == null) {
-            return vo;
-        }
-        PlayUrls urls = platform.mediaServer() == null
-                ? null : platform.mediaServer().playUrls(session);
-        // streamId 用「设备编码/通道编码」复合标识：通道编码跨设备可重复，
-        // 单独返回通道编码会让前端无法区分两台设备的同号通道
-        vo.setStreamId(session.getSessionKey());
-        vo.setDeviceId(session.getDeviceId());
-        vo.setChannelId(session.getChannelId());
-        vo.setSmsId(props.getPlatformId());
-        vo.setSsrc(session.getSsrc());
-        vo.setRtpPort(session.getPort());
-        vo.setState(session.getState());
-        /* 观众数（ZLM 读者计数，含录制器）。ZLM 对 ws-flv 的计数准确（实测连着 1、断开 0），是「有没有人看」的权威来源。 */
-        if (platform.mediaServer() != null) {
-            vo.setReaders(platform.mediaServer()
-                    .readerCount(session.getZlmApp(), session.getStream()));
-        }
-        vo.setTransport(session.getTcpMode() == 1 ? "TCP" : "UDP");
-        if (urls != null) {
-            vo.setWebrtc(urls.getWebrtc());
-            vo.setFlv(urls.getHttpFlv());
-            vo.setWsFlv(urls.getWsFlv());
-            vo.setHls(urls.getHls());
-            vo.setRtsp(urls.getRtsp());
-            vo.setRtmp(urls.getRtmp());
-        }
-        GbChannel channel = deviceService.findChannel(session.getDeviceId(), session.getChannelId());
-        if (channel != null) {
-            vo.setChannelName(channel.displayName());
-            vo.setChannelPtzType(channel.getPtzType());
-            vo.setDeviceName(deviceNameOf(channel.getDeviceId()));
-        }
-        vo.setStartAt(TimeFormats.ofEpochMilli(session.getCreatedAt()).format(TimeFormats.DISPLAY));
-        vo.setDuration(Math.max(0,
-                (System.currentTimeMillis() - session.getCreatedAt()) / 1000));
-        vo.setCallId(session.getCallId());
-        if (session.getMediaUri() != null) {
-            vo.setFilePath(session.getMediaUri());
-        }
-        return vo;
+        return session == null ? new StreamVo() : views.describe(views.entry(session));
+    }
+
+    public StreamVo describeStored(GbStream row) {
+        return views.describe(views.entry(row));
     }
 
     /** 会话 → 数据库实体。 */
@@ -818,117 +644,57 @@ public class StreamService {
         s.setUpdateTime(LocalDateTime.now());
         PlayUrls urls = platform.mediaServer() == null
                 ? null : platform.mediaServer().playUrls(session);
-        if (urls != null) {
-            s.setHttpFlv(urls.getHttpFlv());
-            s.setWsFlv(urls.getWsFlv());
-            s.setHls(urls.getHls());
-            s.setWebrtc(urls.getWebrtc());
-            s.setRtsp(urls.getRtsp());
-            s.setRtmp(urls.getRtmp());
-        }
+        StreamViewAssembler.applyUrls(s, urls);
         return s;
     }
 
-    /**
-     * 插入或更新流记录。{@code stream_key} 有唯一约束，而 ZLM 的流注册事件可能重复投递，
-     * 并发下「先查再插」会撞唯一键，因此捕获冲突后改为按 stream_key 更新，保证幂等。
-     */
+    /** 由发起请求及会话回调共同登记，数据库按流键和创建时间防止旧数据覆盖新一轮。 */
     public void save(GbStream stream) {
-        if (stream == null || stream.getStreamKey() == null) {
-            return;
-        }
-        GbStream existing = streamMapper.selectOne(Wrappers.<GbStream>lambdaQuery()
-                .eq(GbStream::getStreamKey, stream.getStreamKey()).last("limit 1"));
-        if (existing != null) {
-            stream.setId(existing.getId());
-            streamMapper.updateById(stream);
-            return;
-        }
-        try {
-            streamMapper.insert(stream);
-        } catch (org.springframework.dao.DuplicateKeyException e) {
-            // 并发插入撞唯一键：退化为更新
-            GbStream current = streamMapper.selectOne(Wrappers.<GbStream>lambdaQuery()
-                    .eq(GbStream::getStreamKey, stream.getStreamKey()).last("limit 1"));
-            if (current == null) {
-                throw e;
-            }
-            stream.setId(current.getId());
-            streamMapper.updateById(stream);
-        }
+        if (stream != null && stream.getStreamKey() != null) streamMapper.register(stream);
     }
 
-    /** 流上线。{@code streamKey} 为复合流标识 {@code <设备编码>/<通道编码>}。 */
     public void markOnline(String streamKey) {
-        if (streamKey == null || streamKey.isBlank()) {
-            return;
-        }
-        GbStream record = findByStreamKey(streamKey);
-        if (record == null) {
-            return;
-        }
-        if (!GbStream.STATE_ONLINE.equals(record.getState())) {
-            record.setState(GbStream.STATE_ONLINE);
-            record.setUpdateTime(LocalDateTime.now());
-            streamMapper.updateById(record);
-        }
-        if (deviceService.findChannel(record.getDeviceId(), record.getChannelId()) != null) {
-            deviceService.setChannelStatus(record.getDeviceId(), record.getChannelId(), "ON");
+        GbStream row = findByStreamKey(streamKey);
+        if (row == null || GbStream.STATE_CLOSED.equals(row.getState())) return;
+        if ((GbStream.STATE_ONLINE.equals(row.getState()) || transition(row, GbStream.STATE_ONLINE))
+                && GbStream.TYPE_LIVE.equals(row.getStreamType())) {
+            deviceService.setChannelStatus(row.getDeviceId(), row.getChannelId(), "ON");
         }
     }
 
-    /** 流下线（端口保留，等设备恢复）。参数含义同 {@link #markOnline}。 */
     public void markOffline(String streamKey) {
-        if (streamKey == null || streamKey.isBlank()) {
-            return;
-        }
-        GbStream record = findByStreamKey(streamKey);
-        if (record != null && !GbStream.STATE_CLOSED.equals(record.getState())) {
-            record.setState(GbStream.STATE_NEGOTIATING);
-            record.setUpdateTime(LocalDateTime.now());
-            streamMapper.updateById(record);
-        }
+        transition(findByStreamKey(streamKey), GbStream.STATE_NEGOTIATING);
     }
 
-    /**
-     * 标记流已关闭。{@code streamKey} 为复合流标识 {@code <设备编码>/<通道编码>}。
-     *
-     * @return 本次是否真的改动了状态（已是 CLOSED 或记录不存在时返回 {@code false}）
-     */
     public boolean markClosed(String streamKey) {
-        if (streamKey == null || streamKey.isBlank()) {
-            return false;
-        }
-        GbStream record = findByStreamKey(streamKey);
-        if (record != null && !GbStream.STATE_CLOSED.equals(record.getState())) {
-            record.setState(GbStream.STATE_CLOSED);
-            record.setUpdateTime(LocalDateTime.now());
-            streamMapper.updateById(record);
-            return true;
-        }
-        return false;
+        return transition(findByStreamKey(streamKey), GbStream.STATE_CLOSED);
     }
 
-    /**
-     * 该流是否由平台通过厂商 SDK 直接取流产生（{@code transport=SDK}）。
-     *
-     * <p><b>为什么需要区分</b>：国标流的「下线」是暂时的 —— 设备可能重启、网络可能抖动，
-     * 端口与会话都保留着等它恢复，所以 {@code markOffline} 把它标成 NEGOTIATING 是对的。
-     * <b>SDK 流没有这个「等恢复」的过程</b>：平台一旦关掉发布器，ZLM 里的媒体源就没了，
-     * 只有下次点播才会重建。若也标 NEGOTIATING，就会留下一条永不收敛的僵尸记录
-     * （{@code liveRowsNotIn} 按「非 CLOSED」捞它 {@code /stream/list}），
-     * 表现为「推流数一直是 1，但播放器打不开、读者数恒为 0」。
-     */
-    public boolean isSdkStream(String streamKey) {
-        if (streamKey == null || streamKey.isBlank()) {
-            return false;
-        }
-        GbStream record = findByStreamKey(streamKey);
-        return record != null && TRANSPORT_SDK.equalsIgnoreCase(record.getTransport());
+    private boolean transition(GbStream row, String state) {
+        return row != null && !GbStream.STATE_CLOSED.equals(row.getState()) && !state.equals(row.getState())
+                && streamMapper.transition(row.getStreamKey(), row.getStartTime(), state) == 1;
+    }
+
+    /** 厂商发布器结束时关流。切换码流后旧发布器的异步下线事件不能清除新流。 */
+    void sourceOffline(String app, String stream) {
+        String key = app + "/" + stream;
+        liveLocks.with(key, () -> {
+            GbStream row = findByStreamKey(key);
+            if (row == null || GbStream.STATE_CLOSED.equals(row.getState())) return null;
+            if (!VendorStreamGateway.selfPublished(row.getTransport())) {
+                transition(row, GbStream.STATE_NEGOTIATING);
+                return null;
+            }
+            if (vendors.running(kindOf(row.getDeviceId()), row.getDeviceId(), row.getChannelId())) return null;
+            if (transition(row, GbStream.STATE_CLOSED) && GbStream.TYPE_LIVE.equals(row.getStreamType())) {
+                deviceService.setChannelStream(row.getDeviceId(), row.getChannelId(), null);
+            }
+            return null;
+        });
     }
 
     /** SDK 取流的 transport 标记（{@code gb_stream.transport}）。 */
-    public static final String TRANSPORT_SDK = "SDK";
+    public static final String TRANSPORT_SDK = VendorStreamGateway.SDK;
 
     /**
      * 该通道当前是否真的有一路直播流在线。
@@ -960,10 +726,7 @@ public class StreamService {
         if (sessions != null && sessions.getByChannel(deviceId, channelId) != null) {
             return true;
         }
-        DeviceMediaProvider provider = mediaRegistry.find(kindOf(deviceId));
-        if (provider != null && provider.running(deviceId, channelId)) {
-            return true;
-        }
+        if (vendors.running(kindOf(deviceId), deviceId, channelId)) return true;
         ZlmMediaServer media = platform.mediaServer();
         if (media == null) {
             return false;
@@ -995,13 +758,11 @@ public class StreamService {
             }
             // 先补发 BYE 再改状态：这些对话在设备/下级平台侧可能还「活着」。
             releaseStaleRemoteSessions(stale);
-            LocalDateTime now = LocalDateTime.now();
-            for (GbStream s : stale) {
-                s.setState(GbStream.STATE_CLOSED);
-                s.setUpdateTime(now);
-                streamMapper.updateById(s);
+            int count = 0;
+            for (int from = 0; from < stale.size(); from += 500) {
+                count += streamMapper.closeSnapshots(stale.subList(from, Math.min(from + 500, stale.size())));
             }
-            return stale.size();
+            return count;
         } catch (Exception e) {
             log.warn("收敛残留流状态失败（不影响启动）: {}", e.getMessage());
             return 0;
@@ -1137,6 +898,8 @@ public class StreamService {
         // 一次性取出「要求常开推流」的通道，避免在循环里逐个查库。
         // 每 20 秒跑一次 × 通道数 次查询是纯浪费，一次全量反而更划算。
         java.util.Set<String> keepAlive = streamKeepAlive.channelsRequiringStream();
+        var snapshot = mediaServer.readerSnapshot();
+        if (!snapshot.complete()) return 0;
         int closed = 0;
         for (RtpSession session : sessions.sessions()) {
             try {
@@ -1153,10 +916,11 @@ public class StreamService {
                 }
                 // 必须尊重通道的「常开」设置：原本只按 ZLM 读者数判断，等于「所有通道都按需」，
                 // 用户关掉 onDemand（期望常开）也照样被关流，表现为「设了常开还是过一会儿就断」。
-                if (keepAlive.contains(session.getChannelId())) {
+                if (keepAlive.contains(session.getSessionKey()) || isDownloadLocked(session.getSessionKey())
+                        || (recordingService() != null && recordingService().isRecording(session.getSessionKey()))) {
                     continue;
                 }
-                int readers = mediaServer.readerCount(session.getZlmApp(), session.getStream());
+                int readers = snapshot.count(session.getZlmApp(), session.getStream());
                 /*
                  * 诊断日志（仅 DEBUG）：排查「没人看却一直不回收」时需看到每路真实读者数，
                  * 以区分「确实有播放器连着」与「读者数恒为 0 但判定逻辑有 bug」。
@@ -1166,7 +930,7 @@ public class StreamService {
                             session.getSessionKey(), session.getCreatedAt());
                     log.debug("空闲巡检采样: {} readers={} 距上次见观众={}ms 宽限={}ms 常开={} 明细={}",
                             session.getSessionKey(), readers, seenAgo, grace,
-                            keepAlive.contains(session.getChannelId()),
+                            keepAlive.contains(session.getSessionKey()),
                             mediaServer.readerDetail(session.getZlmApp(), session.getStream()));
                 }
                 if (readers > 0) {
@@ -1185,13 +949,34 @@ public class StreamService {
                 log.info("空闲流巡检：{} 秒内无观看者，关闭会话 {}", grace / 1000, session.getSessionKey());
                 // 先记冷却再关流：设备不认 BYE 时会继续推，不记冷却会被孤儿流巡检立刻认领回来。
                 // 按会话键记而不是 SSRC：会话的 ssrc 是 SDP 通告值，与设备实际推流的 SSRC 不同（实测 11 秒后又被认领）。
-                sessions.markReaped(session.getSessionKey());
-                sessions.closeByKey(session.getSessionKey());
-                // 会话已销毁：观看记录一并清掉，避免键位长期堆积
-                lastViewerAt.remove(session.getSessionKey());
-                closed++;
+                java.util.function.Supplier<Boolean> close = () -> {
+                    if (sessionByKey(session.getSessionKey()) != session || isDownloadLocked(session.getSessionKey())
+                            || (recordingService() != null && recordingService().isRecording(session.getSessionKey()))) {
+                        return false;
+                    }
+                    sessions.markReaped(session.getSessionKey());
+                    sessions.closeSession(session);
+                    forgetViewers(session.getSessionKey());
+                    return true;
+                };
+                boolean removed = historical(session) ? playback.with(session.getSessionKey(), close)
+                        : liveLocks.with(session.getSessionKey(), close);
+                if (removed) closed++;
             } catch (Exception e) {
                 log.debug("关闭空闲流失败: {}", e.getMessage());
+            }
+        }
+        if (mediaServer.hasProxies()) {
+            for (GbStream row : proxyPlaybacks()) {
+                if (row.getStartTime() == null) continue;
+                String key = row.getStreamKey();
+                long created = TimeFormats.toDate(row.getStartTime()).getTime();
+                if (snapshot.count(row.getApp(), row.getStreamName()) > 0) {
+                    lastViewerAt.put(key, now);
+                } else if (now - Math.max(created, lastViewerAt.getOrDefault(key, created)) >= grace
+                        && stopPlayback(new PlaybackTarget.Proxy(row))) {
+                    closed++;
+                }
             }
         }
         return closed;
@@ -1223,6 +1008,7 @@ public class StreamService {
 
     /** 按流名查记录。 */
     public GbStream findByStreamKey(String streamKey) {
+        if (streamKey == null || streamKey.isBlank()) return null;
         return streamMapper.selectOne(Wrappers.<GbStream>lambdaQuery()
                 .eq(GbStream::getStreamKey, streamKey).last("limit 1"));
     }
@@ -1240,10 +1026,9 @@ public class StreamService {
             return null;
         }
         GbStream row = findByStreamKey(streamKey);
-        if (row == null || GbStream.STATE_CLOSED.equals(row.getState())) {
-            return null;
-        }
-        return describe(row);
+        if (row == null || !GbStream.TYPE_LIVE.equals(row.getStreamType())
+                || GbStream.STATE_CLOSED.equals(row.getState())) return null;
+        return describeStored(row);
     }
 
     /**
@@ -1255,136 +1040,71 @@ public class StreamService {
      * 未关闭的直播记录补进来，按 {@code streamKey} 去重。
      */
     public List<StreamVo> liveList() {
-        List<StreamVo> out = new ArrayList<>();
-        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
-        for (RtpSession s : sessions()) {
-            if (s.getType() == MediaType.REALTIME) {
-                StreamVo vo = describe(s);
-                seen.add(vo.getStreamId());
-                out.add(vo);
-            }
-        }
-        for (GbStream row : liveRowsNotIn(seen)) {
-            out.add(describe(row));
-        }
-        return out;
+        return livePage(0, 0, null, null, null).getStreams();
     }
 
-    /**
-     * 库里未关闭、且不在给定集合里的直播记录（SDK 流就靠它进列表）。
-     *
-     * <h3>僵尸记录防御</h3>
-     * 早期 SDK 流结束时不落 CLOSED（见 {@link StreamEventBridge} 里
-     * {@code onStreamOffline} 的注释），库里会留下一条 {@code NEGOTIATING} 的记录，
-     * 这条查询每次都把它捞出来 → 界面「推流数恒为 1」但播放器打不开。
-     *
-     * <p>判据用 ZLM 里是否还有视频轨：SDK 流的媒体源由平台自己的发布器维持，
-     * 发布器关了轨道就没了，比任何时间戳都准。命中即顺手标 CLOSED 自愈，
-     * 下次查询就不会再扫到它（每条僵尸只会被修正一次）。
-     *
-     * <p>只对 {@code transport=SDK} 生效：国标流的 {@code NEGOTIATING} 是「等设备恢复」的
-     * 正常中间态，此时 ZLM 里本来就可能还没有轨道，不能当僵尸处理。
-     *
-     * <p><b>新建的流有宽限期</b>：`videoCodecName` 反映的是 ZLM 侧轨道状态，
-     * 流刚建好时可能还查不到（发布器就绪 ≠ ZLM 已注册视频轨），
-     * 不设宽限就会把刚点播的流误标 CLOSED —— 表现为「刚播起来推流数就变 0」。
-     */
+    public StreamListVo livePage(int start, int limit, String serial, String code, String query) {
+        return views.page(activeStreams(false), start, limit, serial, code, query);
+    }
+
+    public StreamListVo playbackPage(int start, int limit, String serial, String code) {
+        return views.page(activeStreams(true), start, limit, serial, code, null);
+    }
+
+    private List<StreamViewAssembler.Entry> activeStreams(boolean historical) {
+        List<StreamViewAssembler.Entry> entries = new ArrayList<>();
+        var seen = new java.util.HashSet<String>();
+        for (RtpSession session : sessions()) {
+            if (session.getType() != null && session.getType().historical() == historical
+                    && !RtpSession.CLOSED.equals(session.getState()) && seen.add(session.getSessionKey())) {
+                entries.add(views.entry(session));
+            }
+        }
+        List<GbStream> rows = historical ? proxyPlaybacks() : liveRowsNotIn(seen);
+        for (GbStream row : rows) {
+            if (seen.add(row.getStreamKey())) entries.add(views.entry(row));
+        }
+        return entries;
+    }
+
+    /** 厂商自发布流在宽限期后无视频轨时收敛。暂时下线的国标会话仍需等待设备恢复。 */
     private List<GbStream> liveRowsNotIn(java.util.Set<String> skip) {
-        try {
-            List<GbStream> rows = streamMapper.selectList(Wrappers.<GbStream>lambdaQuery()
-                    .eq(GbStream::getStreamType, GbStream.TYPE_LIVE)
-                    .ne(GbStream::getState, GbStream.STATE_CLOSED)
-                    .orderByDesc(GbStream::getStartTime));
-            ZlmMediaServer media = platform.mediaServer();
-            LocalDateTime zombieCutoff = LocalDateTime.now().minusSeconds(SDK_ZOMBIE_GRACE_SEC);
-            List<GbStream> out = new ArrayList<>();
-            for (GbStream r : rows) {
-                if (skip.contains(r.getStreamKey())) {
-                    continue;
-                }
-                if (TRANSPORT_SDK.equalsIgnoreCase(r.getTransport()) && media != null
-                        && r.getStartTime() != null && r.getStartTime().isBefore(zombieCutoff)
-                        && media.videoCodecName(r.getApp(), r.getStreamName()) == null) {
-                    r.setState(GbStream.STATE_CLOSED);
-                    r.setUpdateTime(LocalDateTime.now());
-                    try {
-                        streamMapper.updateById(r);
-                    } catch (Exception ignore) {
-                        // 自愈失败不影响本次返回，下次查询会再试
-                    }
-                    log.info("收敛僵尸 SDK 流记录（ZLM 已无视频轨）: {}", r.getStreamKey());
-                    continue;
-                }
-                out.add(r);
-            }
-            return out;
-        } catch (Exception e) {
-            log.debug("补充 SDK 流列表失败: {}", e.getMessage());
-            return List.of();
-        }
-    }
-
-    /**
-     * 库里的流记录 → 返回体（SDK 直连设备用）。
-     *
-     * <p>与 {@link #describe(RtpSession)} 的差别：没有 SSRC/RTP 端口，
-     * 播放地址按 {@code app/stream} 现算；观众数仍走 ZLM 读者计数。
-     */
-    private StreamVo describe(GbStream row) {
-        StreamVo vo = new StreamVo();
-        vo.setStreamId(row.getStreamKey());
-        vo.setDeviceId(row.getDeviceId());
-        vo.setChannelId(row.getChannelId());
-        vo.setSmsId(props.getPlatformId());
-        vo.setState(row.getState());
-        vo.setTransport(row.getTransport());
         ZlmMediaServer media = platform.mediaServer();
-        if (media != null && row.getApp() != null && row.getStreamName() != null) {
-            PlayUrls urls = media.playUrls(row.getApp(), row.getStreamName());
-            vo.setWebrtc(urls.getWebrtc());
-            vo.setFlv(urls.getHttpFlv());
-            vo.setWsFlv(urls.getWsFlv());
-            vo.setHls(urls.getHls());
-            vo.setRtsp(urls.getRtsp());
-            vo.setRtmp(urls.getRtmp());
-            vo.setReaders(media.readerCount(row.getApp(), row.getStreamName()));
-        }
-        GbChannel channel = deviceService.findChannel(row.getDeviceId(), row.getChannelId());
-        if (channel != null) {
-            vo.setChannelName(channel.displayName());
-            vo.setChannelPtzType(channel.getPtzType());
-        }
-        vo.setDeviceName(deviceNameOf(row.getDeviceId()));
-        if (row.getStartTime() != null) {
-            vo.setStartAt(TimeFormats.toDisplay(row.getStartTime()));
-            vo.setDuration(Math.max(0,
-                    java.time.Duration.between(row.getStartTime(),
-                            java.time.LocalDateTime.now()).getSeconds()));
-        }
-        return vo;
-    }
-
-    /** 回放流列表。 */
-    public List<StreamVo> playbackList() {
-        List<StreamVo> out = new ArrayList<>();
-        for (RtpSession s : sessions()) {
-            if (s.getType() != null && s.getType().historical()) {
-                out.add(describe(s));
+        LocalDateTime cutoff = LocalDateTime.now().minusSeconds(SDK_ZOMBIE_GRACE_SEC);
+        List<GbStream> out = new ArrayList<>();
+        for (GbStream row : activeRows(GbStream.TYPE_LIVE)) {
+            if (skip.contains(row.getStreamKey())) continue;
+            if (media != null && VendorStreamGateway.selfPublished(row.getTransport())
+                    && row.getStartTime() != null && row.getStartTime().isBefore(cutoff)
+                    && media.videoCodecName(row.getApp(), row.getStreamName()) == null) {
+                liveLocks.with(row.getStreamKey(), () -> {
+                    if (transition(row, GbStream.STATE_CLOSED)) {
+                        deviceService.setChannelStream(row.getDeviceId(), row.getChannelId(), null);
+                        log.info("收敛无视频轨的 SDK 流记录: {}", row.getStreamKey());
+                    }
+                    return null;
+                });
+                continue;
             }
+            out.add(row);
         }
         return out;
+    }
+
+    public List<StreamVo> playbackList() {
+        return playbackPage(0, 0, null, null).getStreams();
     }
 
     /**
      * 按 {@code serial} / {@code code} / {@code q} 过滤流列表并按游标切片。
-     * 直播与回放的过滤原本各写一份，已在 {@code limit=0}（不分页）处理上走偏，故集中于此。
+     * 兼容外部已组装的结果。平台直接使用 livePage 或 playbackPage，避免提前渲染整张列表。
      *
      * @param limit 每页条数；{@code <= 0} 表示不分页
      */
     public static StreamListVo filterStreams(List<StreamVo> all, int start, int limit,
                                              String serial, String code, String q) {
         List<StreamVo> filtered = new ArrayList<>();
-        String needle = (q == null || q.isBlank()) ? null : q.trim().toLowerCase();
+        String needle = (q == null || q.isBlank()) ? null : q.trim().toLowerCase(java.util.Locale.ROOT);
         for (StreamVo s : all) {
             if (serial != null && !serial.isBlank() && !serial.equals(s.getDeviceId())) {
                 continue;
@@ -1395,8 +1115,8 @@ public class StreamService {
             if (needle != null) {
                 String channelId = s.getChannelId() == null ? "" : s.getChannelId();
                 String name = s.getChannelName() == null ? "" : s.getChannelName();
-                if (!channelId.toLowerCase().contains(needle)
-                        && !name.toLowerCase().contains(needle)) {
+                if (!channelId.toLowerCase(java.util.Locale.ROOT).contains(needle)
+                        && !name.toLowerCase(java.util.Locale.ROOT).contains(needle)) {
                     continue;
                 }
             }
@@ -1409,11 +1129,6 @@ public class StreamService {
         return vo;
     }
 
-    private String deviceNameOf(String deviceId) {
-        var d = deviceService.findDevice(deviceId);
-        return d == null ? null : d.displayName();
-    }
-
     /** 平台媒体服务是否可用。 */
     public boolean mediaAvailable() {
         return platform.mediaServer() != null;
@@ -1424,11 +1139,11 @@ public class StreamService {
      *
      * <p><b>不能只数 {@code RtpSession}</b>：SDK 直连设备（大华裸流 / RTSP 代理）
      * 由平台自己发布或由 ZLM 反向拉流，没有会话对象 —— 只数会话会让
-     * 「当前推流」在只播大华通道时恒为 0。判据统一走 {@link #liveList()}，
+     * 「当前推流」在只播大华通道时恒为 0。判据与 {@link #liveList()} 共用同一批数据源，
      * 与「推流列表」保持同一口径，避免两个接口给出矛盾的数字。
      */
     public int liveStreamCount() {
-        return liveList().size();
+        return activeStreams(false).size();
     }
 
     /** 媒体服务。 */

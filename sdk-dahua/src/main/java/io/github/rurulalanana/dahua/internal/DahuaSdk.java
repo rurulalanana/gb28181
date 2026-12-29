@@ -272,7 +272,16 @@ public final class DahuaSdk {
         return created;
     }
 
-    /** CLIENT 模式：按 {@code host:port} 复用会话。 */
+    /** 报警补订阅只能复用现有会话，禁止在扫描线程另起一次登录。 */
+    public Session cachedSession(String serial, String host, Integer port) {
+        Session live = sessionBySerial(serial);
+        if (live != null && live.valid()) return live;
+        if (host == null || host.isBlank() || port == null || port <= 0) return null;
+        Session direct = sessions.get(key(host, port));
+        return direct != null && !direct.autoRegistered() && direct.valid() ? direct : null;
+    }
+
+    /** CLIENT 模式按地址复用会话。 */
     private Session clientSession(String host, int port, String username, String password) {
         String k = key(host, port);
         Session cached = sessions.get(k);
@@ -337,10 +346,9 @@ public final class DahuaSdk {
         try {
             LLong handle = sdk().CLIENT_LoginWithHighLevelSecurity(in, out);
             if (handle == null || handle.longValue() == 0) {
-                log.error("大华设备登录失败: {}:{}{} 错误码={} 用户名={}",
-                        host, port, autoRegistered ? "（主动注册 SN=" + serial + "）" : "",
-                        out.nError, username);
-                log.error("  提示：{}", describeLoginError(out.nError));
+                log.warn("大华设备登录失败: {}:{} 模式={} 错误码={} 提示={}",
+                        host, port, autoRegistered ? "SERVER" : "CLIENT",
+                        out.nError, describeLoginError(out.nError));
                 return null;
             }
             String actualSerial = serial;

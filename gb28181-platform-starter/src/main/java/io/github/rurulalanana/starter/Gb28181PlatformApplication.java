@@ -50,32 +50,20 @@ public class Gb28181PlatformApplication {
         SpringApplication.run(Gb28181PlatformApplication.class, args);
     }
 
-    /**
-     * 注册停机看门狗：进程收到 TERM 后若 {@value #SHUTDOWN_TIMEOUT_SECONDS} 秒
-     * 仍未退出，强制 {@code halt(0)}。
-     *
-     * <p>它是<b>额外</b>的守护线程，与 Spring 自己的 shutdown hook 并行运行：
-     * 后者正常结束时 JVM 直接退出，看门狗随之消失；只有后者卡住时看门狗才生效。
-     *
-     * <p>退出码用 0：这是「按预期收到了 TERM」的主动收尾，不该被
-     * {@code gb.sh} 的守护循环当成崩溃处理（否则会触发退避重试）。
-     */
+    /** JVM 会等待所有关闭钩子结束，钩子本身必须立即返回，超时计时交给独立守护线程。 */
     private static void installShutdownWatchdog() {
-        try {
-            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-                try {
-                    Thread.sleep(SHUTDOWN_TIMEOUT_SECONDS * 1000L);
-                    // 能走到这里说明别的 shutdown hook 卡住了
-                    System.err.println("[shutdown] 关闭超时 " + SHUTDOWN_TIMEOUT_SECONDS
-                            + " 秒，强制退出（有非守护线程未结束）");
-                    System.err.flush();
-                    Runtime.getRuntime().halt(0);
-                } catch (InterruptedException ignore) {
-                    // 正常退出时 JVM 会在关闭过程中中断本线程，什么都不用做
-                }
-            }, "gb-shutdown-watchdog"));
-        } catch (Throwable ignore) {
-            // 注册失败不影响启动：最坏情况就是回到「等 gb.sh 的 60 秒超时」
-        }
+        Runnable timer = () -> {
+            try {
+                Thread.sleep(SHUTDOWN_TIMEOUT_SECONDS * 1000L);
+                System.err.println("[shutdown] 停机超过 " + SHUTDOWN_TIMEOUT_SECONDS + " 秒，强制退出");
+                System.err.flush();
+                Runtime.getRuntime().halt(0);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        };
+        Runtime.getRuntime().addShutdownHook(new Thread(() ->
+                Thread.ofPlatform().daemon().name("gb-shutdown-watchdog").start(timer),
+                "gb-shutdown-watchdog-starter"));
     }
 }

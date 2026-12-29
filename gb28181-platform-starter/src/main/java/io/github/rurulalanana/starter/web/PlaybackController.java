@@ -3,7 +3,7 @@ package io.github.rurulalanana.starter.web;
 import io.github.rurulalanana.starter.dto.DeviceRef;
 import cn.dev33.satoken.stp.StpUtil;
 import io.github.rurulalanana.gb28181.sip.zlm.Gb28181MediaService;
-import io.github.rurulalanana.gb28181.sip.zlm.MediaType;
+import io.github.rurulalanana.starter.service.PlaybackTarget;
 import io.github.rurulalanana.gb28181.sip.zlm.RecordItem;
 import io.github.rurulalanana.gb28181.sip.zlm.RtpSession;
 import io.github.rurulalanana.gb28181.sip.zlm.ZlmMediaServer;
@@ -105,7 +105,7 @@ public class PlaybackController {
         if (!result.deviceAnswered()) {
             // 仅设备未应答时降级到缓存。设备明确回「没有录像」时不能用缓存顶替，
             // 否则会显示已失效的旧录像，点回放才失败。
-            List<GbDeviceRecord> cached = recordService.deviceRecords(channelId,
+            List<GbDeviceRecord> cached = recordService.deviceRecords(deviceId + "/" + channelId,
                     TimeFormats.parse(start), TimeFormats.parse(end), type);
             for (GbDeviceRecord r : cached) {
                 RecordVo row = new RecordVo();
@@ -165,7 +165,7 @@ public class PlaybackController {
             LocalDateTime wantEnd = TimeFormats.parse(req.getEndtime() == null
                     ? req.getStarttime() : req.getEndtime());
             // 未给 filePath 时从缓存里挑覆盖该起点的一段
-            List<GbDeviceRecord> records = recordService.deviceRecords(channelId,
+            List<GbDeviceRecord> records = recordService.deviceRecords(deviceId + "/" + channelId,
                     wantStart, wantEnd, null);
             if (records.isEmpty()) {
                 throw BizException.badRequest(
@@ -228,7 +228,7 @@ public class PlaybackController {
          * 媒体层的 {@code playback(..., asDownload)} 已备好。
          */
         boolean asDownload = DOWNLOAD_SESSION_ENABLED
-                && Boolean.TRUE.equals(req.getDownload()) && isWholeRecord(item);
+                && Boolean.TRUE.equals(req.getDownload()) && isWholeRecord(deviceId, item);
         GbStream stream = streamService.startPlayback(deviceId, channelId, item, downloadSpeed,
                 asDownload);
         // 必须按回放会话取地址：session(deviceId, channelId) 查的是直播键（无类型后缀），
@@ -236,16 +236,8 @@ public class PlaybackController {
         // 回放键是 <设备>/<通道>_playback，正是 GbStream#getStreamKey() 保存的值。
         RtpSession playbackSession = streamService.sessionByKey(stream.getStreamKey());
         PlaybackVo vo = new PlaybackVo();
-        if (playbackSession != null) {
-            BeanUtils.copyProperties(streamService.describe(playbackSession), vo);
-        }
-        // describe 失败时退回入库信息，至少保证地址非空
-        if (vo.getStreamId() == null) {
-            vo.setStreamId(stream.getStreamKey());
-            vo.setWebrtc(stream.getWebrtc());
-            vo.setFlv(stream.getHttpFlv());
-            vo.setHls(stream.getHls());
-        }
+        BeanUtils.copyProperties(playbackSession == null ? streamService.describeStored(stream)
+                : streamService.describe(playbackSession), vo);
         vo.setPlaybackStartTime(req.getStarttime());
         vo.setPlaybackEndTime(req.getEndtime());
         vo.setPlaybackSpeed(downloadSpeed);
@@ -264,29 +256,17 @@ public class PlaybackController {
                                           @RequestParam(required = false) String serial,
                                           @RequestParam(required = false) String code) {
         StpUtil.checkLogin();
-        RtpSession session = resolveSession(streamid, serial, code);
-        if (session == null) {
-            throw BizException.badRequest("回放会话不存在，或需提供 streamid 或 serial/code 以定位");
-        }
-        // 下载模式下文件已由 ZLM 落盘，停止前先取出路径
-        String mediaUri = session.getMediaUri();
-        String channelId = session.getChannelId();
+        PlaybackTarget target = streamService.resolvePlayback(streamid, serial, code);
+        if (target == null) throw BizException.badRequest("回放不存在或设备和通道不匹配");
         StreamStopVo vo = new StreamStopVo();
-        vo.setChannelId(channelId);
-        if (mediaUri != null) {
-            vo.setFilePath(mediaUri);
-        }
-        if (downloadService.isDownloading(session.getDeviceId(), channelId)) {
-            log.info("回放通道正在后台下载，跳过停流: device={} channel={}",
-                    session.getDeviceId(), channelId);
+        vo.setChannelId(target.channel());
+        if (target instanceof PlaybackTarget.Sip sip) vo.setFilePath(sip.session().getMediaUri());
+        if (downloadService.isDownloading(target.device(), target.channel())) {
             vo.setOk(false);
             vo.setMessage("该通道正在后台下载，完成后自动释放");
-            return ApiResponse.ok(vo);
+        } else {
+            vo.setOk(streamService.stopPlayback(target));
         }
-        // 必须按类型停：回放与直播是独立会话，用 stop(device, channel) 只会去关直播
-        boolean stopped = streamService.stop(session.getDeviceId(), channelId,
-                io.github.rurulalanana.gb28181.sip.zlm.MediaType.PLAYBACK);
-        vo.setOk(stopped);
         return ApiResponse.ok(vo);
     }
 
@@ -300,17 +280,20 @@ public class PlaybackController {
                                      @RequestParam(required = false) String range,
                                      @RequestParam(defaultValue = "2") Float scale) {
         StpUtil.checkLogin();
-        RtpSession session = resolveSession(streamid, serial, code);
-        if (session == null) {
-            throw BizException.badRequest("需提供 streamid 或 serial/code 以定位回放流");
+        PlaybackTarget target = streamService.resolvePlayback(streamid, serial, code);
+        if (target == null) throw BizException.badRequest("回放不存在或设备和通道不匹配");
+        if ("teardown".equalsIgnoreCase(command == null ? "" : command.trim())) {
+            if (!streamService.stopPlayback(target)) throw BizException.badRequest("回放已切换或正在下载");
+            return ApiResponse.ok();
         }
-        if (session.getCallId() == null) {
-            throw BizException.badRequest("回放会话不存在，请先调用 playback/start");
+        if (!(target instanceof PlaybackTarget.Sip sip)) {
+            throw BizException.badRequest("代理回放不支持国标暂停、定位或倍速控制");
         }
+        RtpSession session = sip.session();
         Gb28181MediaService.PlaybackCommand cmd;
         long seekSecond = 0L;
         float rate = scale == null ? 1f : scale;
-        switch (command == null ? "" : command.trim().toLowerCase()) {
+        switch (command == null ? "" : command.trim().toLowerCase(java.util.Locale.ROOT)) {
             case "pause" -> cmd = Gb28181MediaService.PlaybackCommand.PAUSE;
             case "play", "resume" -> {
                 // range 是相对本段录像起点的秒数，不是绝对时间：国标 npt 是段内偏移，
@@ -338,15 +321,10 @@ public class PlaybackController {
                 cmd = Gb28181MediaService.PlaybackCommand.SEEK;
             }
             case "scale", "speed" -> cmd = Gb28181MediaService.PlaybackCommand.SPEED;
-            case "teardown" -> {
-                streamService.stop(session.getDeviceId(), session.getChannelId());
-                return ApiResponse.ok();
-            }
             default -> throw BizException.badRequest("不支持的回放控制命令：" + command);
         }
         // 回放控制是发给设备的信令，目标必须是设备编码（不是通道编码）
-        streamService.mediaService().playbackControl(session.getDeviceId(), session.getCallId(),
-                cmd, seekSecond, rate);
+        streamService.controlPlayback(session, cmd, seekSecond, rate);
         return ApiResponse.ok();
     }
 
@@ -362,7 +340,7 @@ public class PlaybackController {
                         java.time.ZoneId.systemDefault());
     }
 
-    private boolean isWholeRecord(RecordItem item) {
+    private boolean isWholeRecord(String deviceId, RecordItem item) {
         if (item == null) {
             return false;
         }
@@ -374,7 +352,7 @@ public class PlaybackController {
         }
         long wantStart = item.getStartTime().getTime() / 1000;
         long wantEnd = item.getEndTime().getTime() / 1000;
-        List<GbDeviceRecord> records = recordService.deviceRecords(item.getDeviceId(),
+        List<GbDeviceRecord> records = recordService.deviceRecords(deviceId + "/" + item.getDeviceId(),
                 toLocal(item.getStartTime()), toLocal(item.getEndTime()), null);
         for (GbDeviceRecord r : records) {
             long rs = r.getStartTime() == null ? 0
@@ -409,11 +387,13 @@ public class PlaybackController {
             @RequestParam(required = false) String starttime,
             @RequestParam(required = false) String endtime) {
         StpUtil.checkLogin();
-        RtpSession session = resolveSession(streamid, null, null);
+        PlaybackTarget target = streamService.resolvePlayback(streamid, null, null);
+        if (target == null) throw BizException.badRequest("回放会话不存在");
+        if (!(target instanceof PlaybackTarget.Sip sip)) throw BizException.badRequest("代理回放不支持国标下载");
+        RtpSession session = sip.session();
         DownloadService.View task = downloadService.start(new DownloadService.Request(
-                streamid,
-                session == null ? null : session.getDeviceId(),
-                session == null ? null : session.getChannelId(),
+                session.getSessionKey(),
+                session.getDeviceId(), session.getChannelId(),
                 name, starttime, endtime, duration, speed, expectedBytes));
         PlaybackDownloadVo.Progress vo = new PlaybackDownloadVo.Progress();
         vo.setStreamId(task.taskId());
@@ -534,23 +514,19 @@ public class PlaybackController {
             @RequestParam(required = false) String serial,
             @RequestParam(required = false) String code) {
         StpUtil.checkLogin();
-        return ApiResponse.ok(StreamService.filterStreams(
-                streamService.playbackList(), start, limit, serial, code, null));
+        return ApiResponse.ok(streamService.playbackPage(start, limit, serial, code));
     }
 
     @Operation(summary = "单条回放流信息")
     @GetMapping("/streaminfo")
     public ApiResponse<PlaybackVo> streamInfo(@RequestParam String streamid) {
         StpUtil.checkLogin();
-        RtpSession session = streamService.findSession(streamid);
-        if (session == null) {
-            throw BizException.notFound("回放流不存在：" + streamid);
-        }
-        StreamVo base = streamService.describe(session);
+        PlaybackTarget target = streamService.resolvePlayback(streamid, null, null);
+        if (target == null) throw BizException.notFound("回放流不存在：" + streamid);
+        StreamVo base = streamService.describePlayback(target);
         PlaybackVo vo = new PlaybackVo();
         BeanUtils.copyProperties(base, vo);
-        vo.setTimestampSec(Math.max(0,
-                (System.currentTimeMillis() - session.getCreatedAt()) / 1000));
+        vo.setTimestampSec(base.getDuration() == null ? 0L : base.getDuration());
         vo.setPlaybackProgress(0);
         vo.setDownloadProgress(0);
         vo.setPlaybackPaused(false);
@@ -558,26 +534,6 @@ public class PlaybackController {
     }
 
     // ==================== 内部 ====================
-
-    /**
-     * 由 streamid 或 serial/code 定位<b>回放</b>会话。返回会话而非通道编码：通道编码跨设备可重复。
-     * 必须按 {@link MediaType#PLAYBACK} 查——同一通道通常还有一路直播（云端录像保活），
-     * 键分别是 {@code 设备/通道} 与 {@code 设备/通道_playback}。早先用直播键解析，
-     * 拖动/暂停/倍速的 SIP INFO 全发到直播对话，设备回 200 却不执行（拖进度条无反应、倍速无效）。
-     */
-    private RtpSession resolveSession(String streamid, String serial, String code) {
-        if (streamid != null && !streamid.isBlank()) {
-            RtpSession byKey = streamService.findSession(streamid);
-            if (byKey != null) {
-                return byKey;
-            }
-        }
-        String channel = DeviceRef.channelOf(serial, code);
-        if (channel == null || channel.isBlank()) {
-            return null;
-        }
-        return streamService.playbackSession(serial == null || serial.isBlank() ? null : serial, channel);
-    }
 
     /**
      * 从候选录像段里挑出包含请求起点的那段。不能用 {@code get(0)}：deviceRecords 按起点降序返回，

@@ -5,7 +5,6 @@ import io.github.rurulalanana.gb28181.sip.zlm.RtpSession;
 import io.github.rurulalanana.gb28181.sip.zlm.ZlmMediaServer;
 import io.github.rurulalanana.starter.common.BizException;
 import io.github.rurulalanana.starter.common.TimeFormats;
-import io.github.rurulalanana.starter.config.Gb28181Properties;
 import io.github.rurulalanana.starter.vo.RelayVo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,7 +31,6 @@ import java.util.concurrent.ConcurrentHashMap;
 public class RelayService {
 
     private final Gb28181MediaPlatform platform;
-    private final Gb28181Properties props;
     private final StreamService streamService;
 
     /** 通道 → (CDN 地址 → 推流器)。 */
@@ -48,11 +46,23 @@ public class RelayService {
      * @param channelId 通道编号（必须已在直播）
      * @param cdn       目标地址，如 {@code rtmp://live.example.com/app/stream}
      */
-    public RelayVo start(String channelId, String cdn) {
+    public synchronized RelayVo start(String channelId, String cdn) {
         if (cdn == null || cdn.isBlank()) {
             throw BizException.badRequest("cdn 不能为空");
         }
-        RtpSession session = streamService.session(channelId);
+        String schema;
+        try {
+            var uri = java.net.URI.create(cdn);
+            if (uri.getHost() == null) throw new IllegalArgumentException();
+            schema = switch (uri.getScheme().toLowerCase(java.util.Locale.ROOT)) {
+                case "rtmp", "rtmps" -> "rtmp";
+                case "rtsp", "rtsps" -> "rtsp";
+                default -> throw new IllegalArgumentException();
+            };
+        } catch (IllegalArgumentException | NullPointerException e) {
+            throw BizException.badRequest("请填写有效的 RTMP 或 RTSP 转推地址");
+        }
+        RtpSession session = streamService.sessionByKey(channelId);
         if (session == null) {
             throw BizException.badRequest("通道未在直播，请先调用 stream/start");
         }
@@ -66,23 +76,26 @@ public class RelayService {
             release(old);
         }
 
-        String localUrl = localStreamUrl(session);
         var api = ZlmMediaServer.api();
-        // mk_pusher_create(url, app, stream, schema)：schema 为空表示由 url 协议自动推断
-        var pusher = api.mk_pusher_create(cdn, props.getApp(),
-                "relay_" + channelId, "");
+        var pusher = api.mk_pusher_create(schema, platform.mediaServer().getVhost(),
+                session.getZlmApp(), session.getStream());
         if (pusher == null) {
             throw BizException.badRequest("创建推流器失败，请检查 CDN 地址是否可达");
         }
-        api.mk_pusher_publish(pusher, localUrl);
+        try {
+            api.mk_pusher_publish(pusher, cdn);
+        } catch (RuntimeException ex) {
+            api.mk_pusher_release(pusher);
+            throw ex;
+        }
         RelayEntry entry = new RelayEntry(cdn, session.getStream(), pusher, LocalDateTime.now());
         existing.put(cdn, entry);
-        log.info("转推已启动: channel={} 本地流={} → CDN={}", channelId, localUrl, cdn);
+        log.info("转推已启动: channel={} schema={}", channelId, schema);
         return toView(entry, channelId);
     }
 
     /** 停止转推。 */
-    public boolean stop(String channelId, String cdn) {
+    public synchronized boolean stop(String channelId, String cdn) {
         Map<String, RelayEntry> existing = relays.get(channelId);
         if (existing == null) {
             return false;
@@ -92,12 +105,12 @@ public class RelayService {
             return false;
         }
         release(entry);
-        log.info("转推已停止: channel={} cdn={}", channelId, cdn);
+        log.info("转推已停止: channel={}", channelId);
         return true;
     }
 
     /** 停止某通道的全部转推（通道下线时调用）。 */
-    public int stopAll(String channelId) {
+    public synchronized int stopAll(String channelId) {
         Map<String, RelayEntry> existing = relays.remove(channelId);
         if (existing == null || existing.isEmpty()) {
             return 0;
@@ -126,15 +139,9 @@ public class RelayService {
 
     // ==================== 内部 ====================
 
-    /** 本地拉流地址（优先 RTSP，ZLM 内部拉流最稳）。 */
-    private String localStreamUrl(RtpSession session) {
-        int rtspPort = platform.mediaServer().getRtspPort();
-        String ip = props.getMediaIp() == null || props.getMediaIp().isBlank()
-                ? "127.0.0.1" : props.getMediaIp();
-        // 本地拉流用回环地址，避免绕一圈网卡。
-        // 路径必须是 app/stream（app=设备编码、stream=通道编码），只写通道编码会 404。
-        return "rtsp://127.0.0.1:" + rtspPort + "/" + session.getZlmApp() + "/" + session.getStream()
-                + "?ip=" + ip;
+    @jakarta.annotation.PreDestroy
+    void close() {
+        for (String key : List.copyOf(relays.keySet())) stopAll(key);
     }
 
     private void release(RelayEntry entry) {
@@ -150,7 +157,7 @@ public class RelayService {
 
     private RelayVo toView(RelayEntry e, String channelId) {
         RelayVo vo = new RelayVo();
-        vo.setChannelId(channelId);
+        vo.setChannelId(channelId.substring(channelId.indexOf('/') + 1));
         vo.setStreamId(e.localStream());
         vo.setCdn(e.cdn());
         vo.setStartAt(TimeFormats.toDisplay(e.startAt()));
