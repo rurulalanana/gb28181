@@ -12,28 +12,29 @@
  */
 export function downloadFile(url, filename) {
   if (!url) {
-    return false
+    return false;
   }
-  const absolute = /^https?:\/\//i.test(url)
+  const absolute = /^https?:\/\//i.test(url);
   // 跨域：download 属性无效，新开窗口，由 OSS 的 Content-Disposition 决定
   if (absolute && !sameOrigin(url)) {
-    window.open(url, '_blank', 'noopener')
-    return true
+    window.open(url, "_blank", "noopener");
+    return true;
   }
-  const a = document.createElement('a')
-  a.href = url
+  const a = document.createElement("a");
+  a.href = url;
   if (filename) {
-    a.download = filename
+    a.download = filename;
   }
   /*
    * 必须挂进文档才可靠，但不用 display:none：不参与布局的元素在部分内核里 click()
    * 不一定触发下载，移出视口仍参与布局，行为最稳。
    */
-  a.style.cssText = 'position:absolute;left:-9999px;top:0;width:1px;height:1px;opacity:0'
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  return true
+  a.style.cssText =
+    "position:absolute;left:-9999px;top:0;width:1px;height:1px;opacity:0";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  return true;
 }
 
 /**
@@ -44,9 +45,9 @@ export function downloadFile(url, filename) {
  */
 function sameOrigin(url) {
   try {
-    return new URL(url, location.href).origin === location.origin
-  } catch (e) {
-    return false
+    return new URL(url, location.href).origin === location.origin;
+  } catch {
+    return false;
   }
 }
 
@@ -58,9 +59,13 @@ function sameOrigin(url) {
  * @param {string} [channelName] 通道显示名（优先）
  */
 export function recordFileName(record, channelName) {
-  const who = clean(channelName) || clean(record?.name) || clean(record?.channelId) || '录像'
-  const when = clean(record?.startAt)
-  return when ? `${who}_${when}.mp4` : `${who}.mp4`
+  const who =
+    clean(channelName) ||
+    clean(record?.name) ||
+    clean(record?.channelId) ||
+    "录像";
+  const when = clean(record?.startAt);
+  return when ? `${who}_${when}.mp4` : `${who}.mp4`;
 }
 
 /**
@@ -71,9 +76,9 @@ export function recordFileName(record, channelName) {
  */
 function clean(s) {
   if (s == null) {
-    return ''
+    return "";
   }
   return String(s)
-    .replace(/[\\/:*?"<>|]/g, '_')
-    .trim()
+    .replace(/[\\/:*?"<>|]/g, "_")
+    .trim();
 }

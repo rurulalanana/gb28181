@@ -60,9 +60,9 @@
       </div>
 
       <!-- 内容区高度固定，超出在内部滚动；「保存」永远贴在底部可见 -->
-      <div class="cam-pane" ref="paneRef">
+      <div ref="paneRef" class="cam-pane">
         <template v-if="activeGroup === GROUP_UNSUPPORTED">
-          <p class="cam-unsupported">{{ unsupported.join('、') }}</p>
+          <p class="cam-unsupported">{{ unsupported.join("、") }}</p>
         </template>
         <template v-else>
           <!--
@@ -70,7 +70,11 @@
             与设备 Web 界面一致 —— 曝光模式选手动才出现快门/增益/光圈，
             白平衡选手动才出现红蓝增益。不隐藏的话自动模式下摆着一堆无效输入框。
           -->
-          <div class="cam-row" v-for="c in visibleItems" :key="c.key + ':' + formVersion">
+          <div
+            v-for="c in visibleItems"
+            :key="c.key + ':' + formVersion"
+            class="cam-row"
+          >
             <label class="cam-label" :title="c.key">{{ c.label }}</label>
 
             <!-- 数值：滑块 + 数字，两者双向同步 -->
@@ -106,7 +110,7 @@
                 :disabled="busy || disabled"
                 size="small"
                 class="cam-range-input"
-                @change="(v) => clampRangeLow(c, v)"
+                @change="v => clampRangeLow(c, v)"
               />
               <span class="cam-range-sep">-</span>
               <el-input-number
@@ -117,7 +121,7 @@
                 :disabled="busy || disabled"
                 size="small"
                 class="cam-range-input"
-                @change="(v) => clampRangeHigh(c, v)"
+                @change="v => clampRangeHigh(c, v)"
               />
               <span v-if="c.range" class="cam-range-hint">{{ c.range }}</span>
             </div>
@@ -149,12 +153,16 @@
             </div>
           </div>
 
-          <div v-if="!visibleItems.length" class="cam-hint">该分组没有可调参数</div>
+          <div v-if="!visibleItems.length" class="cam-hint">
+            该分组没有可调参数
+          </div>
         </template>
       </div>
 
       <div class="cam-footer">
-        <el-button size="small" :disabled="busy || !dirty" @click="reset">还原</el-button>
+        <el-button size="small" :disabled="busy || !dirty" @click="reset"
+          >还原</el-button
+        >
         <el-button
           size="small"
           type="primary"
@@ -179,7 +187,8 @@
         <div class="cam-rejected-head">以下参数已下发但设备没有应用：</div>
         <ul>
           <li v-for="r in rejected" :key="r.key">
-            {{ r.label }}<span class="cam-rejected-val">（设备仍为 {{ r.value }}）</span>
+            {{ r.label
+            }}<span class="cam-rejected-val">（设备仍为 {{ r.value }}）</span>
             <div v-if="r.hint" class="cam-rejected-hint">{{ r.hint }}</div>
           </li>
         </ul>
@@ -192,28 +201,28 @@
 </template>
 
 <script setup>
-import { computed, nextTick, reactive, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
-import { dahuaApi } from '@biz/api'
+import { computed, nextTick, reactive, ref, watch } from "vue";
+import { ElMessage } from "element-plus";
+import { dahuaApi } from "@biz/api";
 
 const props = defineProps({
   /** 设备编码 */
-  serial: { type: String, default: '' },
+  serial: { type: String, default: "" },
   /** 通道编码 */
-  code: { type: String, default: '' },
+  code: { type: String, default: "" },
   /** 外部禁用（未播放 / 无权限） */
   disabled: { type: Boolean, default: false }
-})
+});
 
 /** 能力位原始列表（后端返回的完整数组，含不支持项）。 */
-const caps = ref([])
-const loading = ref(false)
-const busy = ref(false)
-const loadError = ref('')
+const caps = ref([]);
+const loading = ref(false);
+const busy = ref(false);
+const loadError = ref("");
 /** 表单草稿：key → 当前编辑值。 */
-const draft = reactive({})
+const draft = reactive({});
 /** 上次从设备读到的值，用于「还原」与 dirty 判断。 */
-const baseline = reactive({})
+const baseline = reactive({});
 /**
  * 表单版本号：每次「重读」或「还原」后自增，用作行的 key。
  *
@@ -225,22 +234,22 @@ const baseline = reactive({})
  * <p>换 key 会强制重新挂载，控件从当前数据初始化，显示必然正确。
  * 这两个动作部是低频操作，重建开销可以忽略。
  */
-const formVersion = ref(0)
+const formVersion = ref(0);
 /** 上次保存被设备拒绝的项。 */
-const rejected = ref([])
+const rejected = ref([]);
 /**
  * 被拒项里有没有「后端没给原因」的。
  *
  * <p>只有这种才该显示「该型号可能做成了只读」那句猜测；
  * 已经有明确原因（如透雾与背光互斥）时再补一句猜测，会把用户带偏。
  */
-const hasUnhintedReject = computed(() => rejected.value.some((r) => !r.hint))
+const hasUnhintedReject = computed(() => rejected.value.some(r => !r.hint));
 /** 「不支持」那一页的保留名（不会与后端分组名冲突）。 */
-const GROUP_UNSUPPORTED = '__unsupported'
+const GROUP_UNSUPPORTED = "__unsupported";
 /** 当前二级分组页（= 后端给的 group 名）。 */
-const activeGroup = ref('')
+const activeGroup = ref("");
 /** 滚动容器（重读后要还原滚动位置，见 reloadKeepingScroll）。 */
-const paneRef = ref(null)
+const paneRef = ref(null);
 
 /**
  * 按 group 分块，只保留 available 的项。
@@ -252,30 +261,30 @@ const paneRef = ref(null)
  * 由「视角」下拉代表，单独再摆三个开关既重复又允许配出矛盾状态。
  */
 const groups = computed(() => {
-  const order = []
-  const map = new Map()
+  const order = [];
+  const map = new Map();
   for (const c of caps.value) {
-    if (!c.available || c.hidden) continue
-    const name = c.group || '其他'
+    if (!c.available || c.hidden) continue;
+    const name = c.group || "其他";
     if (!map.has(name)) {
-      map.set(name, [])
-      order.push(name)
+      map.set(name, []);
+      order.push(name);
     }
-    map.get(name).push(c)
+    map.get(name).push(c);
   }
-  return order.map((name) => ({ name, items: map.get(name) }))
-})
+  return order.map(name => ({ name, items: map.get(name) }));
+});
 
 /** 不支持的参数名（只列 label，用于告诉用户「这台没有」）。 */
 const unsupported = computed(() =>
-  caps.value.filter((c) => !c.available && !c.hidden).map((c) => c.label)
-)
+  caps.value.filter(c => !c.available && !c.hidden).map(c => c.label)
+);
 
 /** 当前分组下的参数项。 */
 const activeItems = computed(() => {
-  const g = groups.value.find((x) => x.name === activeGroup.value)
-  return g ? g.items : []
-})
+  const g = groups.value.find(x => x.name === activeGroup.value);
+  return g ? g.items : [];
+});
 
 /**
  * 上级参数的当前值是否满足依赖条件。
@@ -294,21 +303,21 @@ const activeItems = computed(() => {
  *                       {@code Array.filter}：那样第二实参是数组下标，会被当成 depth）
  */
 function dependencyMet(c, depth = 0) {
-  if (!c.dependsOn) return true
+  if (!c.dependsOn) return true;
   // 依赖链正常只有两三层，加个上限防止配置写错时无限递归
-  if (depth > 5) return true
-  const parent = caps.value.find((x) => x.key === c.dependsOn)
-  if (!parent) return false
+  if (depth > 5) return true;
+  const parent = caps.value.find(x => x.key === c.dependsOn);
+  if (!parent) return false;
   // 上级自己都因为条件不满足被隐藏了，下级自然也不该出现
-  if (!dependencyMet(parent, depth + 1)) return false
-  const cur = draft[c.dependsOn]
-  if (cur === null || cur === undefined) return false
-  const wanted = Array.isArray(c.dependsValues) ? c.dependsValues : []
+  if (!dependencyMet(parent, depth + 1)) return false;
+  const cur = draft[c.dependsOn];
+  if (cur === null || cur === undefined) return false;
+  const wanted = Array.isArray(c.dependsValues) ? c.dependsValues : [];
   if (!wanted.length) {
     // 开关类上级：打开才显示
-    return cur === true || cur === 'true' || cur === 1 || cur === '1'
+    return cur === true || cur === "true" || cur === 1 || cur === "1";
   }
-  return wanted.some((v) => String(v) === String(cur))
+  return wanted.some(v => String(v) === String(cur));
 }
 
 /**
@@ -329,7 +338,9 @@ function dependencyMet(c, depth = 0) {
  * 与设备界面不一致。这个 bug 只在参数多到下标 &gt; 5 的分组里出现，
  * 参数少的分组看起来完全正常，很难第一时间联想到 {@code filter} 的签名。
  */
-const visibleItems = computed(() => activeItems.value.filter((c) => dependencyMet(c)))
+const visibleItems = computed(() =>
+  activeItems.value.filter(c => dependencyMet(c))
+);
 
 /*
  * 保证当前页有效：换通道 / 换型号后分组可能变少，停在已经不存在的页上
@@ -337,24 +348,24 @@ const visibleItems = computed(() => activeItems.value.filter((c) => dependencyMe
  */
 watch(
   groups,
-  (list) => {
-    if (!list.length) return
-    if (list.some((g) => g.name === activeGroup.value)) return
-    activeGroup.value = list[0].name
+  list => {
+    if (!list.length) return;
+    if (list.some(g => g.name === activeGroup.value)) return;
+    activeGroup.value = list[0].name;
   },
   { immediate: true }
-)
+);
 
 /** 是否有未保存的改动。 */
 const dirty = computed(() => {
   for (const c of caps.value) {
-    if (!c.available) continue
-    const a = draft[c.key]
-    const b = baseline[c.key]
-    if (!sameValue(a, b)) return true
+    if (!c.available) continue;
+    const a = draft[c.key];
+    const b = baseline[c.key];
+    if (!sameValue(a, b)) return true;
   }
-  return false
-})
+  return false;
+});
 
 /**
  * 值比较：后端可能把数字读成 {@code 1} 或 {@code 1.0}，
@@ -362,24 +373,24 @@ const dirty = computed(() => {
  * 直接 {@code ===} 会误判成「有改动」。
  */
 function sameValue(a, b) {
-  if (a === b) return true
+  if (a === b) return true;
   if (a === null || a === undefined || b === null || b === undefined) {
     // 读不到（null）与 false/0 是不同的：null 表示设备没这个字段
-    return a === b
+    return a === b;
   }
   // 范围参数：[10,50] vs [10,50]
   if (Array.isArray(a) || Array.isArray(b)) {
-    const x = Array.isArray(a) ? a : []
-    const y = Array.isArray(b) ? b : []
-    if (x.length !== y.length) return false
-    return x.every((v, i) => sameValue(v, y[i]))
+    const x = Array.isArray(a) ? a : [];
+    const y = Array.isArray(b) ? b : [];
+    if (x.length !== y.length) return false;
+    return x.every((v, i) => sameValue(v, y[i]));
   }
-  if (typeof a === 'number' || typeof b === 'number') {
-    const x = Number(a)
-    const y = Number(b)
-    return Number.isFinite(x) && Number.isFinite(y) && x === y
+  if (typeof a === "number" || typeof b === "number") {
+    const x = Number(a);
+    const y = Number(b);
+    return Number.isFinite(x) && Number.isFinite(y) && x === y;
   }
-  return String(a) === String(b)
+  return String(a) === String(b);
 }
 
 /**
@@ -397,23 +408,23 @@ function sameValue(a, b) {
  * 「保存」按钮一直是灰的，填了值也发不出去。标量按值赋值没这个问题，只有数组会。
  */
 function fill(items) {
-  const next = {}
+  const next = {};
   for (const c of items) {
-    if (!c.available) continue
-    next[c.key] = normalize(c, c.value)
+    if (!c.available) continue;
+    next[c.key] = normalize(c, c.value);
   }
   for (const k of Object.keys(next)) {
-    setDraftValue(draft, k, next[k])
-    baseline[k] = cloneValue(next[k])
+    setDraftValue(draft, k, next[k]);
+    baseline[k] = cloneValue(next[k]);
   }
   for (const k of Object.keys(draft)) {
-    if (!(k in next)) delete draft[k]
+    if (!(k in next)) delete draft[k];
   }
   for (const k of Object.keys(baseline)) {
-    if (!(k in next)) delete baseline[k]
+    if (!(k in next)) delete baseline[k];
   }
   // 重读后强制控件重挂载，避免残留旧值
-  formVersion.value++
+  formVersion.value++;
 }
 
 /**
@@ -429,13 +440,13 @@ function fill(items) {
  * 组件的 watch 也能拿到新的基本值。
  */
 function setDraftValue(target, k, v) {
-  const cur = target[k]
+  const cur = target[k];
   if (Array.isArray(cur) && Array.isArray(v)) {
-    cur.length = v.length
-    for (let i = 0; i < v.length; i++) cur[i] = v[i]
-    return
+    cur.length = v.length;
+    for (let i = 0; i < v.length; i++) cur[i] = v[i];
+    return;
   }
-  target[k] = cloneValue(v)
+  target[k] = cloneValue(v);
 }
 
 /**
@@ -446,28 +457,28 @@ function setDraftValue(target, k, v) {
  * 这里的值只可能是标量或数字数组，不需要深度递归。
  */
 function cloneValue(v) {
-  return Array.isArray(v) ? v.slice() : v
+  return Array.isArray(v) ? v.slice() : v;
 }
 
 /** 按类型归一取值：NUMBER 转数字、BOOLEAN 转布尔、RANGE 转双元素数组，其余原样。 */
 function normalize(c, v) {
-  if (c.type === 'RANGE') {
+  if (c.type === "RANGE") {
     // 范围参数必须是 [min, max] 两元数组，否则两个输入框会绑到同一个值上
-    const arr = Array.isArray(v) ? v : []
-    return [Number(arr[0]) || 0, Number(arr[1]) || 0]
+    const arr = Array.isArray(v) ? v : [];
+    return [Number(arr[0]) || 0, Number(arr[1]) || 0];
   }
   if (v === null || v === undefined) {
     // 设备读不到值但字段存在：给一个安全默认，避免滑块显示 NaN
-    if (c.type === 'NUMBER') return c.min ?? 0
-    if (c.type === 'BOOLEAN') return false
-    return ''
+    if (c.type === "NUMBER") return c.min ?? 0;
+    if (c.type === "BOOLEAN") return false;
+    return "";
   }
-  if (c.type === 'NUMBER') {
-    const n = Number(v)
-    return Number.isFinite(n) ? n : (c.min ?? 0)
+  if (c.type === "NUMBER") {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : (c.min ?? 0);
   }
-  if (c.type === 'BOOLEAN') return !!v
-  return v
+  if (c.type === "BOOLEAN") return !!v;
+  return v;
 }
 
 /*
@@ -480,37 +491,37 @@ function normalize(c, v) {
  * 两边都夹在 [c.min, c.max] 内 —— el-input-number 的 min/max 已经保证了这一点。
  */
 function clampRangeLow(c, v) {
-  const row = draft[c.key]
-  if (!row || !Number.isFinite(Number(v))) return
-  const lo = Number(v)
-  if (lo > row[1]) row[1] = lo
+  const row = draft[c.key];
+  if (!row || !Number.isFinite(Number(v))) return;
+  const lo = Number(v);
+  if (lo > row[1]) row[1] = lo;
 }
 
 function clampRangeHigh(c, v) {
-  const row = draft[c.key]
-  if (!row || !Number.isFinite(Number(v))) return
-  const hi = Number(v)
-  if (hi < row[0]) row[0] = hi
+  const row = draft[c.key];
+  if (!row || !Number.isFinite(Number(v))) return;
+  const hi = Number(v);
+  if (hi < row[0]) row[0] = hi;
 }
 
 /** 拉能力位。 */
 async function load() {
-  if (!props.serial) return
-  loading.value = true
-  loadError.value = ''
-  rejected.value = []
+  if (!props.serial) return;
+  loading.value = true;
+  loadError.value = "";
+  rejected.value = [];
   try {
     const list = await dahuaApi.cameraCapabilities({
       serial: props.serial,
       code: props.code
-    })
-    caps.value = Array.isArray(list) ? list : []
-    fill(caps.value)
+    });
+    caps.value = Array.isArray(list) ? list : [];
+    fill(caps.value);
   } catch (e) {
-    caps.value = []
-    loadError.value = e.message || '读取设备参数能力失败'
+    caps.value = [];
+    loadError.value = e.message || "读取设备参数能力失败";
   } finally {
-    loading.value = false
+    loading.value = false;
   }
 }
 
@@ -527,12 +538,12 @@ async function load() {
  * 等 DOM 更新完，再把基线值写回草稿。新挂载的控件直接读草稿，显示必然正确。
  */
 async function reset() {
-  formVersion.value++
-  await nextTick()
+  formVersion.value++;
+  await nextTick();
   for (const c of caps.value) {
-    if (c.available) setDraftValue(draft, c.key, baseline[c.key])
+    if (c.available) setDraftValue(draft, c.key, baseline[c.key]);
   }
-  rejected.value = []
+  rejected.value = [];
 }
 
 /**
@@ -547,47 +558,52 @@ async function reset() {
  * 所以成功时直接把当前值记为基线即可；只有被拒时才需要重读，因为那时必须显示设备的真实值。
  */
 async function save() {
-  if (busy.value || !dirty.value) return
-  const payload = {}
+  if (busy.value || !dirty.value) return;
+  const payload = {};
   for (const c of caps.value) {
-    if (!c.available) continue
+    if (!c.available) continue;
     if (!sameValue(draft[c.key], baseline[c.key])) {
-      payload[c.key] = draft[c.key]
+      payload[c.key] = draft[c.key];
     }
   }
-  if (!Object.keys(payload).length) return
+  if (!Object.keys(payload).length) return;
 
-  busy.value = true
-  rejected.value = []
+  busy.value = true;
+  rejected.value = [];
   try {
     const r = await dahuaApi.cameraWrite(
       { serial: props.serial, code: props.code },
       payload
-    )
+    );
     // 后端返回 {saved, needRestart, rejected?, note?, hints?}
     if (r && r.saved === false) {
-      const map = r.rejected || {}
-      const hints = r.hints || {}
-      rejected.value = Object.keys(map).map((k) => {
-        const c = caps.value.find((x) => x.key === k)
-        return { key: k, label: c ? c.label : k, value: map[k], hint: hints[k] || '' }
-      })
-      ElMessage.warning(r.note || '部分参数设备没有应用')
+      const map = r.rejected || {};
+      const hints = r.hints || {};
+      rejected.value = Object.keys(map).map(k => {
+        const c = caps.value.find(x => x.key === k);
+        return {
+          key: k,
+          label: c ? c.label : k,
+          value: map[k],
+          hint: hints[k] || ""
+        };
+      });
+      ElMessage.warning(r.note || "部分参数设备没有应用");
       // 被拒不等于失败：已被接受的项照样要记为基线，否则用户再点保存会重复下发
       for (const k of Object.keys(payload)) {
-        if (!(k in map)) baseline[k] = cloneValue(draft[k])
+        if (!(k in map)) baseline[k] = cloneValue(draft[k]);
       }
       // 被拒的项必须以设备实际值为准，否则界面显示的是用户以为生效的值
-      await reloadKeepingScroll()
+      await reloadKeepingScroll();
     } else {
       // 基线要用拷贝：与 draft 共享数组的话，下一次改范围又会判成「无改动」
-      for (const k of Object.keys(payload)) baseline[k] = cloneValue(draft[k])
-      ElMessage.success(r?.note || '参数已保存')
+      for (const k of Object.keys(payload)) baseline[k] = cloneValue(draft[k]);
+      ElMessage.success(r?.note || "参数已保存");
     }
   } catch (e) {
-    ElMessage.error(e.message || '保存失败')
+    ElMessage.error(e.message || "保存失败");
   } finally {
-    busy.value = false
+    busy.value = false;
   }
 }
 
@@ -599,28 +615,28 @@ async function save() {
  * 用户正在看的第 6 行会突然跳回顶部，像是面板被打乱了。
  */
 async function reloadKeepingScroll() {
-  const pane = paneRef.value
-  const top = pane ? pane.scrollTop : 0
+  const pane = paneRef.value;
+  const top = pane ? pane.scrollTop : 0;
   const fresh = await dahuaApi.cameraCapabilities({
     serial: props.serial,
     code: props.code
-  })
-  caps.value = Array.isArray(fresh) ? fresh : caps.value
-  fill(caps.value)
-  await nextTick()
-  if (pane) pane.scrollTop = top
+  });
+  caps.value = Array.isArray(fresh) ? fresh : caps.value;
+  fill(caps.value);
+  await nextTick();
+  if (pane) pane.scrollTop = top;
 }
 
 // 换通道就重读：不同通道的参数能力可能不同（NVR 下挂不同型号）
 watch(
   () => [props.serial, props.code],
   () => {
-    caps.value = []
-    rejected.value = []
-    load()
+    caps.value = [];
+    rejected.value = [];
+    load();
   },
   { immediate: true }
-)
+);
 </script>
 
 <style scoped>
@@ -685,7 +701,10 @@ watch(
   border: 1px solid transparent;
   border-radius: 4px;
   cursor: pointer;
-  transition: color 0.15s, background-color 0.15s, border-color 0.15s;
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    border-color 0.15s;
 }
 
 .cam-group-chip:hover {

@@ -1,30 +1,39 @@
 <template>
   <div class="page is-fill">
     <el-card shadow="never">
-    <!-- 工具条：筛选在左、操作在右，一行放完（早先拆两行，白白多占竖向空间） -->
-    <div class="filter-bar">
-      <!-- 搜索框统一用 KeywordFilter：宽度/高度/圆角与其它页面一致（见 main.css 筛选栏控件统一） -->
-      <KeywordFilter
-        v-model="query.q"
-        placeholder="设备编码 / 名称"
-        @keyup.enter="search"
-      />
-      <el-select v-model="query.online" placeholder="全部状态" clearable style="width: 128px">
-        <el-option label="在线" :value="true" />
-        <el-option label="离线" :value="false" />
-      </el-select>
-      <el-button type="primary" @click="search">
-        <el-icon><Search /></el-icon> 查询
-      </el-button>
-      <el-button @click="resetQuery">重置</el-button>
-      <div class="filter-actions">
-        <el-button size="small" :loading="loading" @click="load">
-          <el-icon><Refresh /></el-icon> 刷新
+      <!-- 工具条：筛选在左、操作在右，一行放完（早先拆两行，白白多占竖向空间） -->
+      <div class="filter-bar">
+        <!-- 搜索框统一用 KeywordFilter：宽度/高度/圆角与其它页面一致（见 main.css 筛选栏控件统一） -->
+        <KeywordFilter
+          v-model="query.q"
+          placeholder="设备编码 / 名称"
+          @keyup.enter="search"
+        />
+        <el-select
+          v-model="query.online"
+          placeholder="全部状态"
+          clearable
+          style="width: 128px"
+        >
+          <el-option label="在线" :value="true" />
+          <el-option label="离线" :value="false" />
+        </el-select>
+        <el-button type="primary" @click="search">
+          <el-icon><Search /></el-icon> 查询
         </el-button>
-        <el-button size="small" title="导出设备列表（CSV）" @click="exportCsv">
-          <el-icon><Download /></el-icon> 导出
-        </el-button>
-        <!--
+        <el-button @click="resetQuery">重置</el-button>
+        <div class="filter-actions">
+          <el-button size="small" :loading="loading" @click="load">
+            <el-icon><Refresh /></el-icon> 刷新
+          </el-button>
+          <el-button
+            size="small"
+            title="导出设备列表（CSV）"
+            @click="exportCsv"
+          >
+            <el-icon><Download /></el-icon> 导出
+          </el-button>
+          <!--
           添加设备：三个入口收成一个分裂按钮。
 
           <p>为什么不并排三个按钮：它们都是「让平台多一台设备」，并排会把工具栏挤满，
@@ -33,51 +42,66 @@
 
           <p>国标设备不需要这里：它由设备 REGISTER 推上来，平台从不主动建。
         -->
-        <el-dropdown
-          v-if="canWrite"
-          split-button
-          type="primary"
-          size="small"
-          trigger="click"
-          class="add-device"
-          @click="openDahua()"
-          @command="onAddCommand"
-        >
-          添加设备
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item command="manual">
-                <el-icon><Plus /></el-icon> 按 IP 添加
-              </el-dropdown-item>
-              <el-dropdown-item command="register">
-                <el-icon><Connection /></el-icon> 主动注册设备
-                <el-badge
-                  v-if="pendingRegistered > 0"
-                  :value="pendingRegistered"
-                  class="add-device-badge"
-                />
-              </el-dropdown-item>
-              <el-dropdown-item command="discover" divided>
-                <el-icon><Search /></el-icon> 搜索局域网设备
-              </el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
+          <el-dropdown
+            v-if="canWrite"
+            split-button
+            type="primary"
+            size="small"
+            trigger="click"
+            class="add-device"
+            @click="openDahua()"
+            @command="onAddCommand"
+          >
+            添加设备
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="manual">
+                  <el-icon><Plus /></el-icon> 按 IP 添加
+                </el-dropdown-item>
+                <el-dropdown-item command="register">
+                  <el-icon><Connection /></el-icon> 主动注册设备
+                  <el-badge
+                    v-if="pendingRegistered > 0"
+                    :value="pendingRegistered"
+                    class="add-device-badge"
+                  />
+                </el-dropdown-item>
+                <el-dropdown-item command="discover" divided>
+                  <el-icon><Search /></el-icon> 搜索局域网设备
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </div>
       </div>
-    </div>
 
       <!--
         table-layout="fixed"：默认 fit 布局会测量每列内容最大宽度，行内编辑的 input
         出现或按钮 loading 变化时列宽会重排，整张表跟着跳。
       -->
-      <el-table ref="tableRef" v-loading="loading" :data="devices" stripe table-layout="fixed">
-        <el-table-column prop="id" label="设备国标编号" width="180" fixed="left" sortable show-overflow-tooltip>
-          <template #default="{ row }"><span class="mono">{{ row.id }}</span></template>
+      <el-table
+        ref="tableRef"
+        v-loading="loading"
+        :data="devices"
+        stripe
+        table-layout="fixed"
+      >
+        <el-table-column
+          prop="id"
+          label="设备国标编号"
+          width="180"
+          fixed="left"
+          sortable
+          show-overflow-tooltip
+        >
+          <template #default="{ row }"
+            ><span class="mono">{{ row.id }}</span></template
+          >
         </el-table-column>
         <el-table-column
           label="名称"
           width="132"
-          :sort-by="(r) => r.customName || r.name || ''"
+          :sort-by="r => r.customName || r.name || ''"
           sortable
           show-overflow-tooltip
         >
@@ -98,7 +122,8 @@
               :class="{ 'is-empty': !row.customName }"
               title="点击修改名称"
               @click="startNameEdit(row)"
-            >{{ row.customName || row.name || '—' }}</span>
+              >{{ row.customName || row.name || "—" }}</span
+            >
           </template>
         </el-table-column>
         <el-table-column label="流传输模式" width="112" align="center">
@@ -114,7 +139,10 @@
               :disabled="transportPending.has(row.id)"
               @command="handleTransportCommand"
             >
-              <span class="transport-link" :class="{ 'is-busy': transportPending.has(row.id) }">
+              <span
+                class="transport-link"
+                :class="{ 'is-busy': transportPending.has(row.id) }"
+              >
                 {{ transportText(row) }}
                 <el-icon class="transport-arrow"><ArrowDown /></el-icon>
               </span>
@@ -135,9 +163,19 @@
           </template>
         </el-table-column>
         <!-- 通道数不排序：数字排序用处不大，而排序箭头会把「通道数」表头挤到换行 -->
-        <el-table-column prop="channelCount" label="通道数" width="88" align="center">
+        <el-table-column
+          prop="channelCount"
+          label="通道数"
+          width="88"
+          align="center"
+        >
           <template #default="{ row }">
-            <el-link v-if="row.channelCount" type="primary" class="count-link" @click="viewChannels(row)">
+            <el-link
+              v-if="row.channelCount"
+              type="primary"
+              class="count-link"
+              @click="viewChannels(row)"
+            >
               {{ row.channelCount }}
             </el-link>
             <span v-else class="text-dim">0</span>
@@ -152,8 +190,13 @@
                 :class="row.online ? 'is-online' : 'is-offline'"
                 title="点击查看设备详情"
                 @click="openDetail(row)"
-              >{{ row.online ? '在线' : '离线' }}</span>
-              <el-icon class="traffic-icon" title="点击查看设备详情" @click="openDetail(row)">
+                >{{ row.online ? "在线" : "离线" }}</span
+              >
+              <el-icon
+                class="traffic-icon"
+                title="点击查看设备详情"
+                @click="openDetail(row)"
+              >
                 <Histogram />
               </el-icon>
             </div>
@@ -162,13 +205,15 @@
 
         <el-table-column label="出口 IP" min-width="186" show-overflow-tooltip>
           <template #default="{ row }">
-            <span class="mono" :class="{ 'text-dim': !row.endpoint }">{{ row.endpoint || '—' }}</span>
+            <span class="mono" :class="{ 'text-dim': !row.endpoint }">{{
+              row.endpoint || "—"
+            }}</span>
           </template>
         </el-table-column>
 
         <el-table-column label="最近心跳" width="168" show-overflow-tooltip>
           <template #default="{ row }">
-            <span class="text-muted">{{ row.lastKeepaliveAt || '—' }}</span>
+            <span class="text-muted">{{ row.lastKeepaliveAt || "—" }}</span>
           </template>
         </el-table-column>
 
@@ -183,26 +228,39 @@
               早期一刀切用 !row.online，导致大华设备永远看不到删除按钮。
             -->
             <div class="row-actions">
-              <el-button link type="primary" @click="viewChannels(row)">查看通道</el-button>
+              <el-button link type="primary" @click="viewChannels(row)"
+                >查看通道</el-button
+              >
               <el-button
                 v-if="row.online && canSync"
                 link
                 class="act-collect"
                 :loading="busy === row.id"
                 @click="collect(row)"
-              >更新通道</el-button>
-              <el-button v-if="canWrite" link class="act-edit" @click="openEdit(row)">编辑</el-button>
+                >更新通道</el-button
+              >
+              <el-button
+                v-if="canWrite"
+                link
+                class="act-edit"
+                @click="openEdit(row)"
+                >编辑</el-button
+              >
               <el-button
                 v-if="canDelete && (isSdkDevice(row) || !row.online)"
                 link
                 type="danger"
                 @click="remove(row)"
-              >删除</el-button>
+                >删除</el-button
+              >
             </div>
           </template>
         </el-table-column>
         <template #empty>
-          <el-empty :image-size="76" :description="`暂无设备。请确认设备已注册到平台（SIP ${serverSip}）`" />
+          <el-empty
+            :image-size="76"
+            :description="`暂无设备。请确认设备已注册到平台（SIP ${serverSip}）`"
+          />
         </template>
       </el-table>
 
@@ -222,11 +280,19 @@
               <el-input :model-value="editTarget?.id" disabled />
             </el-form-item>
             <el-form-item label="自定义名称">
-              <el-input v-model="form.customName" placeholder="留空则用设备上报名称" />
+              <el-input
+                v-model="form.customName"
+                placeholder="留空则用设备上报名称"
+              />
             </el-form-item>
             <el-form-item label="流传输模式">
               <el-select v-model="form.transportMode" style="width: 100%">
-                <el-option v-for="opt in TRANSPORT_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
+                <el-option
+                  v-for="opt in TRANSPORT_OPTIONS"
+                  :key="opt.value"
+                  :label="opt.label"
+                  :value="opt.value"
+                />
               </el-select>
             </el-form-item>
             <el-form-item label="码流索引">
@@ -244,27 +310,52 @@
               <div class="form-item-hint">{{ STREAM_INDEX_HINT }}</div>
             </el-form-item>
             <el-form-item label="字符集">
-              <el-select v-model="form.charset" placeholder="默认" clearable style="width: 100%">
+              <el-select
+                v-model="form.charset"
+                placeholder="默认"
+                clearable
+                style="width: 100%"
+              >
                 <el-option label="GB2312" value="GB2312" />
                 <el-option label="GBK" value="GBK" />
                 <el-option label="UTF-8" value="UTF-8" />
               </el-select>
             </el-form-item>
             <el-form-item label="SIP 密码">
-              <el-input v-model="form.password" placeholder="仅平台侧留存，不参与注册鉴权" show-password />
+              <el-input
+                v-model="form.password"
+                placeholder="仅平台侧留存，不参与注册鉴权"
+                show-password
+              />
             </el-form-item>
           </el-col>
           <el-col :span="12">
             <el-form-item label="目录抓取周期(秒)">
-              <el-input-number v-model="form.catalogInterval" :min="0" :max="86400" controls-position="right" style="width: 100%" />
+              <el-input-number
+                v-model="form.catalogInterval"
+                :min="0"
+                :max="86400"
+                controls-position="right"
+                style="width: 100%"
+              />
             </el-form-item>
             <el-form-item label="订阅周期(秒)">
-              <el-input-number v-model="form.subscribeInterval" :min="0" :max="86400" controls-position="right" style="width: 100%" />
+              <el-input-number
+                v-model="form.subscribeInterval"
+                :min="0"
+                :max="86400"
+                controls-position="right"
+                style="width: 100%"
+              />
             </el-form-item>
             <el-form-item label="订阅项目">
-              <el-checkbox v-model="form.catalogSubscribe">目录订阅</el-checkbox>
+              <el-checkbox v-model="form.catalogSubscribe"
+                >目录订阅</el-checkbox
+              >
               <el-checkbox v-model="form.alarmSubscribe">报警订阅</el-checkbox>
-              <el-checkbox v-model="form.positionSubscribe">位置订阅</el-checkbox>
+              <el-checkbox v-model="form.positionSubscribe"
+                >位置订阅</el-checkbox
+              >
             </el-form-item>
             <el-form-item label="设备录像">
               <el-checkbox v-model="form.recordCenter">中心检索</el-checkbox>
@@ -274,27 +365,46 @@
       </el-form>
       <template #footer>
         <el-button @click="editDialog = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="doSave">确定</el-button>
+        <el-button type="primary" :loading="saving" @click="doSave"
+          >确定</el-button
+        >
       </template>
     </el-dialog>
 
     <!-- 接入 SDK 直连设备（大华 NetSDK） -->
-    <el-dialog v-model="dahuaDialog" title="接入 SDK 设备（大华 NetSDK）" width="460px">
+    <el-dialog
+      v-model="dahuaDialog"
+      title="接入 SDK 设备（大华 NetSDK）"
+      width="460px"
+    >
       <el-form :model="dahuaForm" label-width="92px">
         <el-form-item label="设备编号" required>
-          <el-input v-model="dahuaForm.serial" placeholder="设备序列号，如 10001" />
+          <el-input
+            v-model="dahuaForm.serial"
+            placeholder="设备序列号，如 10001"
+          />
         </el-form-item>
         <el-form-item label="设备地址" required>
           <el-input v-model="dahuaForm.host" placeholder="192.168.10.156" />
         </el-form-item>
         <el-form-item label="SDK 端口" required>
-          <el-input-number v-model="dahuaForm.port" :min="1" :max="65535" controls-position="right" />
+          <el-input-number
+            v-model="dahuaForm.port"
+            :min="1"
+            :max="65535"
+            controls-position="right"
+          />
         </el-form-item>
         <el-form-item label="用户名" required>
           <el-input v-model="dahuaForm.username" placeholder="admin" />
         </el-form-item>
         <el-form-item label="密码" required>
-          <el-input v-model="dahuaForm.password" type="password" show-password placeholder="设备登录密码" />
+          <el-input
+            v-model="dahuaForm.password"
+            type="password"
+            show-password
+            placeholder="设备登录密码"
+          />
         </el-form-item>
         <el-form-item label="显示名称">
           <el-input v-model="dahuaForm.name" placeholder="留空则用设备编号" />
@@ -302,10 +412,11 @@
       </el-form>
       <template #footer>
         <el-button @click="dahuaDialog = false">取消</el-button>
-        <el-button type="primary" :loading="dahuaSaving" @click="submitDahua">接入</el-button>
+        <el-button type="primary" :loading="dahuaSaving" @click="submitDahua"
+          >接入</el-button
+        >
       </template>
     </el-dialog>
-
 
     <!--
       主动注册设备：设备已经连上平台（9500），但平台不知道它的账号密码。
@@ -314,12 +425,18 @@
       更糟的是自动纳管会覆盖用户手填的凭据（表现为「昨天能连，今天密码错」）。
     -->
     <el-dialog v-model="registerDialog" title="主动注册设备" width="720px">
-      <el-table :data="registerRows" size="small" max-height="360"
-                empty-text="没有等待纳管的设备">
+      <el-table
+        :data="registerRows"
+        size="small"
+        max-height="360"
+        empty-text="没有等待纳管的设备"
+      >
         <el-table-column prop="serial" label="序列号" width="110" />
         <el-table-column prop="ip" label="IP" width="130" />
         <el-table-column label="最后注册" width="150">
-          <template #default="{ row }">{{ fmtRegTime(row.lastSeenAt) }}</template>
+          <template #default="{ row }">{{
+            fmtRegTime(row.lastSeenAt)
+          }}</template>
         </el-table-column>
         <el-table-column label="账号" width="120">
           <template #default="{ row }">
@@ -349,7 +466,9 @@
               纳管
             </el-button>
             <!-- 忽略：只是把它从这张待办表里去掉，设备下次注册还会回来 -->
-            <el-button size="small" link @click="ignoreRegistered(row)">忽略</el-button>
+            <el-button size="small" link @click="ignoreRegistered(row)"
+              >忽略</el-button
+            >
           </template>
         </el-table-column>
       </el-table>
@@ -379,27 +498,48 @@
           placeholder="本机网卡 IP"
           style="width: 160px"
         />
-        <el-button size="small" type="primary" :loading="discovering" @click="runDiscover">
-          {{ discovering ? '搜索中…' : '开始搜索' }}
+        <el-button
+          size="small"
+          type="primary"
+          :loading="discovering"
+          @click="runDiscover"
+        >
+          {{ discovering ? "搜索中…" : "开始搜索" }}
         </el-button>
       </div>
       <p class="discover-hint">
         <template v-if="discoverRange.trim()">
-          按 IP 段逐个探测（单播），<b>可跨网段</b>；前提是路由可达、设备 37777 端口放行。
+          按 IP 段逐个探测（单播），<b>可跨网段</b>；前提是路由可达、设备 37777
+          端口放行。
         </template>
         <template v-else>
-          未填 IP 段时走组播，<b>只能搜到同一广播域内的设备</b>；跨网段请填 IP 段。
+          未填 IP 段时走组播，<b>只能搜到同一广播域内的设备</b>；跨网段请填 IP
+          段。
         </template>
       </p>
-      <el-table :data="discoverRows" size="small" max-height="320" empty-text="尚未搜索，或该网段没有设备应答">
+      <el-table
+        :data="discoverRows"
+        size="small"
+        max-height="320"
+        empty-text="尚未搜索，或该网段没有设备应答"
+      >
         <el-table-column prop="serial" label="序列号" width="110" />
         <el-table-column prop="ip" label="IP" width="130" />
         <el-table-column prop="model" label="型号" />
         <el-table-column prop="channels" label="通道" width="70" />
         <el-table-column label="操作" width="100">
           <template #default="{ row }">
-            <el-tag v-if="row.managed" size="small" type="success">已纳管</el-tag>
-            <el-button v-else size="small" type="primary" link @click="useDiscovered(row)">添加</el-button>
+            <el-tag v-if="row.managed" size="small" type="success"
+              >已纳管</el-tag
+            >
+            <el-button
+              v-else
+              size="small"
+              type="primary"
+              link
+              @click="useDiscovered(row)"
+              >添加</el-button
+            >
           </template>
         </el-table-column>
       </el-table>
@@ -407,30 +547,33 @@
         <el-button size="small" @click="discoverDialog = false">关闭</el-button>
       </template>
     </el-dialog>
-    <DeviceDetailDialog v-model:visible="detailVisible" :device="detailTarget" />
+    <DeviceDetailDialog
+      v-model:visible="detailVisible"
+      :device="detailTarget"
+    />
   </div>
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
-import { confirmAction } from '@biz/utils/confirm'
-import { useRouter } from 'vue-router'
-import { deviceApi, dahuaApi } from '@biz/api'
-import { useAuthStore } from '@biz/stores/auth'
-import KeywordFilter from '@biz/components/KeywordFilter.vue'
-import { usePagination } from '@biz/composables/usePagination'
-import { useFillTableRows } from '@biz/composables/useFillTableRows'
-import TablePager from '@biz/components/TablePager.vue'
-import DeviceDetailDialog from '@biz/components/DeviceDetailDialog.vue'
+import { computed, nextTick, onMounted, reactive, ref } from "vue";
+import { ElMessage } from "element-plus";
+import { confirmAction } from "@biz/utils/confirm";
+import { useRouter } from "vue-router";
+import { deviceApi, dahuaApi } from "@biz/api";
+import { useAuthStore } from "@biz/stores/auth";
+import KeywordFilter from "@biz/components/KeywordFilter.vue";
+import { usePagination } from "@biz/composables/usePagination";
+import { useFillTableRows } from "@biz/composables/useFillTableRows";
+import TablePager from "@biz/components/TablePager.vue";
+import DeviceDetailDialog from "@biz/components/DeviceDetailDialog.vue";
 
-const auth = useAuthStore()
-const router = useRouter()
+const auth = useAuthStore();
+const router = useRouter();
 
 /** 只读账号仍可查看通道/播放，但看不到编辑、删除、切换传输模式。真正拦截在后端 device:write。 */
-const canWrite = computed(() => auth.can('device:write'))
-const canSync = computed(() => auth.can('device:sync'))
-const canDelete = computed(() => auth.can('device:delete'))
+const canWrite = computed(() => auth.can("device:write"));
+const canSync = computed(() => auth.can("device:sync"));
+const canDelete = computed(() => auth.can("device:delete"));
 
 /**
  * 是否 SDK 直连设备（大华等）。
@@ -441,32 +584,32 @@ const canDelete = computed(() => auth.can('device:delete'))
  * 国标设备自己在往平台 REGISTER，必须先离线。
  */
 function isSdkDevice(row) {
-  const s = String(row?.source || '').toLowerCase()
+  const s = String(row?.source || "").toLowerCase();
   // netsdk 是大华的历史别名
-  return s === 'dahua' || s === 'netsdk' || s === 'sdk'
+  return s === "dahua" || s === "netsdk" || s === "sdk";
 }
 
-const devices = ref([])
+const devices = ref([]);
 
-const tableRef = ref(null)
-useFillTableRows(tableRef, () => devices.value.length)
-const loading = ref(false)
-const busy = ref('')
-const saving = ref(false)
-const query = reactive({ q: '', online: null })
+const tableRef = ref(null);
+useFillTableRows(tableRef, () => devices.value.length);
+const loading = ref(false);
+const busy = ref("");
+const saving = ref(false);
+const query = reactive({ q: "", online: null });
 
 /* ==================== 接入 SDK 直连设备（大华 NetSDK） ==================== */
 
-const dahuaDialog = ref(false)
-const dahuaSaving = ref(false)
+const dahuaDialog = ref(false);
+const dahuaSaving = ref(false);
 const dahuaForm = reactive({
-  serial: '',
-  host: '',
+  serial: "",
+  host: "",
   port: 37777,
-  username: 'admin',
-  password: '',
-  name: ''
-})
+  username: "admin",
+  password: "",
+  name: ""
+});
 
 /**
  * 打开手工录入弹窗。
@@ -475,27 +618,27 @@ const dahuaForm = reactive({
  *                直接填好序列号/IP/端口，用户只差账号密码
  */
 function openDahua(prefill) {
-  dahuaForm.serial = prefill?.serial || ''
-  dahuaForm.host = prefill?.host || ''
-  dahuaForm.port = prefill?.port || 37777
-  dahuaForm.username = prefill?.username || 'admin'
-  dahuaForm.password = prefill?.password || ''
-  dahuaForm.name = prefill?.name || ''
-  dahuaDialog.value = true
+  dahuaForm.serial = prefill?.serial || "";
+  dahuaForm.host = prefill?.host || "";
+  dahuaForm.port = prefill?.port || 37777;
+  dahuaForm.username = prefill?.username || "admin";
+  dahuaForm.password = prefill?.password || "";
+  dahuaForm.name = prefill?.name || "";
+  dahuaDialog.value = true;
 }
 
 async function submitDahua() {
-  const serial = dahuaForm.serial.trim()
-  const host = dahuaForm.host.trim()
+  const serial = dahuaForm.serial.trim();
+  const host = dahuaForm.host.trim();
   if (!serial || !host) {
-    ElMessage.warning('设备编号与设备地址必填')
-    return
+    ElMessage.warning("设备编号与设备地址必填");
+    return;
   }
   if (!dahuaForm.username.trim() || !dahuaForm.password) {
-    ElMessage.warning('SDK 直连需要用户名与密码')
-    return
+    ElMessage.warning("SDK 直连需要用户名与密码");
+    return;
   }
-  dahuaSaving.value = true
+  dahuaSaving.value = true;
   try {
     await deviceApi.addDahua({
       serial,
@@ -504,158 +647,161 @@ async function submitDahua() {
       username: dahuaForm.username.trim(),
       password: dahuaForm.password,
       name: dahuaForm.name.trim() || undefined
-    })
-    dahuaDialog.value = false
-    ElMessage.success('已接入，正在同步通道…')
-    await load()
+    });
+    dahuaDialog.value = false;
+    ElMessage.success("已接入，正在同步通道…");
+    await load();
     try {
       // SDK 设备不会自己上报目录，必须平台主动去问
-      await deviceApi.refreshSdk(serial)
-      await load()
-      ElMessage.success('通道同步完成')
+      await deviceApi.refreshSdk(serial);
+      await load();
+      ElMessage.success("通道同步完成");
     } catch (e) {
-      ElMessage.warning('设备已接入，但通道同步失败：' + (e.message || e))
+      ElMessage.warning("设备已接入，但通道同步失败：" + (e.message || e));
     }
   } catch (e) {
-    ElMessage.error(e.message || '接入失败')
+    ElMessage.error(e.message || "接入失败");
   } finally {
-    dahuaSaving.value = false
+    dahuaSaving.value = false;
   }
 }
 
 function resetQuery() {
-  query.q = ''
-  query.online = null
-  search()
+  query.q = "";
+  query.online = null;
+  search();
 }
 
 /** 正在保存名称的设备编号集合（防重复提交）。 */
-const namePending = reactive(new Set())
+const namePending = reactive(new Set());
 
-const transportPending = reactive(new Set())
+const transportPending = reactive(new Set());
 
-const editDialog = ref(false)
-const editTarget = ref(null)
+const editDialog = ref(false);
+const editTarget = ref(null);
 const form = reactive({
-  customName: '',
+  customName: "",
   /** 流传输模式标识，取值同 TRANSPORT_OPTIONS 的 value。 */
-  transportMode: 'UDP',
+  transportMode: "UDP",
   /** 码流索引，取值同 STREAM_INDEX_OPTIONS 的 value。 */
-  streamIndex: 'auto',
-  charset: '',
+  streamIndex: "auto",
+  charset: "",
   catalogInterval: 0,
   subscribeInterval: 0,
   catalogSubscribe: false,
   alarmSubscribe: false,
   positionSubscribe: false,
   recordCenter: false,
-  password: ''
-})
+  password: ""
+});
 
-const serverSip = computed(() => auth.serverInfo?.sip || '—')
+const serverSip = computed(() => auth.serverInfo?.sip || "—");
 
-const { pager, offset, reset, setTotal, onPageChange, onSizeChange } = usePagination({
-  pageSize: 10,
-  load: () => load()
-})
+const { pager, offset, reset, setTotal, onPageChange, onSizeChange } =
+  usePagination({
+    pageSize: 10,
+    load: () => load()
+  });
 
 async function load() {
-  loading.value = true
+  loading.value = true;
   try {
-    const params = { start: offset.value, limit: pager.size }
-    if (query.q) params.q = query.q
-    if (query.online !== null && query.online !== undefined) params.online = query.online
-    const data = await deviceApi.list(params)
-    devices.value = (data?.deviceList || []).map((d) => ({
+    const params = { start: offset.value, limit: pager.size };
+    if (query.q) params.q = query.q;
+    if (query.online !== null && query.online !== undefined)
+      params.online = query.online;
+    const data = await deviceApi.list(params);
+    devices.value = (data?.deviceList || []).map(d => ({
       ...d,
       // 记录上次已保存的值，用于判断是否真的改过
-      _savedName: d.customName || '',
+      _savedName: d.customName || "",
       // 编辑态：仅点击名称时才置 true，避免常驻输入框
       _editing: false,
-      _draftName: d.customName || ''
-    }))
-    setTotal(data?.deviceCount ?? devices.value.length)
+      _draftName: d.customName || ""
+    }));
+    setTotal(data?.deviceCount ?? devices.value.length);
   } catch (e) {
-    ElMessage.error(e.message || '加载设备失败')
+    ElMessage.error(e.message || "加载设备失败");
   } finally {
-    loading.value = false
+    loading.value = false;
   }
 }
 
 /** 条件变化后回到第一页再查，否则会停在越界页上看到空列表。 */
 function search() {
-  reset()
-  load()
+  reset();
+  load();
 }
 
 /** 查看该设备的通道（跳转通道管理页并带上设备筛选）。 */
 function viewChannels(row) {
-  router.push({ path: '/channels', query: { serial: row.id } })
+  router.push({ path: "/channels", query: { serial: row.id } });
 }
 
-/** GB/T 28181—2022 附录 G：SSRC 第 7~10 位是码流编号，0 主码流 / 1 子码流。
- * 「自动」保持原有行为（域内自增序号）。 */
+/** 默认点播码流，可在播放时覆盖。 */
 const STREAM_INDEX_OPTIONS = [
-  { value: 'auto', label: '自动选择', hint: '由设备决定推哪一路' },
-  { value: 'streamnumber:0', label: '主码流', hint: '2022 标准，SSRC 后 4 位填 0' },
-  { value: 'streamnumber:1', label: '子码流', hint: '2022 标准，SSRC 后 4 位填 1' }
-]
+  { value: "auto", label: "自动选择", hint: "由设备决定推哪一路" },
+  { value: "streamnumber:0", label: "主码流", hint: "优先请求主码流" },
+  { value: "streamnumber:1", label: "子码流", hint: "优先请求子码流" }
+];
 
-const STREAM_INDEX_HINT = '指定后点播只拉该路码流；子码流分辨率低但省带宽'
+const STREAM_INDEX_HINT = "设备需支持码流选择，子码流通常更省带宽";
 
 /** TCP 分被动/主动：被动由平台发 INVITE、设备回推，主动则设备建流推给平台。
  * 模式会写进 SIP 协商，填错会协商失败。 */
 const TRANSPORT_OPTIONS = [
-  { value: 'UDP', label: 'UDP', transport: 'UDP', mode: 'passive' },
-  { value: 'TCP', label: 'TCP 被动', transport: 'TCP', mode: 'passive' },
-  { value: 'TCP_ACTIVE', label: 'TCP 主动', transport: 'TCP', mode: 'active' }
-]
+  { value: "UDP", label: "UDP", transport: "UDP", mode: "passive" },
+  { value: "TCP", label: "TCP 被动", transport: "TCP", mode: "passive" },
+  { value: "TCP_ACTIVE", label: "TCP 主动", transport: "TCP", mode: "active" }
+];
 
 function transportLabel(row) {
-  const transport = (row.mediaTransport || 'UDP').toUpperCase()
-  if (transport !== 'TCP') return 'UDP'
-  return row.mediaTransportMode === 'active' ? 'TCP_ACTIVE' : 'TCP'
+  const transport = (row.mediaTransport || "UDP").toUpperCase();
+  if (transport !== "TCP") return "UDP";
+  return row.mediaTransportMode === "active" ? "TCP_ACTIVE" : "TCP";
 }
 
 function transportText(row) {
-  return TRANSPORT_OPTIONS.find((o) => o.value === transportLabel(row))?.label || 'UDP'
+  return (
+    TRANSPORT_OPTIONS.find(o => o.value === transportLabel(row))?.label || "UDP"
+  );
 }
 
 /** 命令值格式「设备编码|模式标识」：表格多行共用 el-dropdown，命令本身不带行信息。 */
 function handleTransportCommand(cmd) {
-  const sep = String(cmd).indexOf('|')
-  if (sep < 0) return
-  const deviceId = cmd.slice(0, sep)
-  const mode = cmd.slice(sep + 1)
-  const row = devices.value.find((d) => d.id === deviceId)
-  if (!row) return
-  changeTransport(row, mode)
+  const sep = String(cmd).indexOf("|");
+  if (sep < 0) return;
+  const deviceId = cmd.slice(0, sep);
+  const mode = cmd.slice(sep + 1);
+  const row = devices.value.find(d => d.id === deviceId);
+  if (!row) return;
+  changeTransport(row, mode);
 }
 
 async function changeTransport(row, value) {
-  const opt = TRANSPORT_OPTIONS.find((o) => o.value === value)
-  if (!opt) return
-  const old = transportLabel(row)
-  if (value === old) return
-  transportPending.add(row.id)
+  const opt = TRANSPORT_OPTIONS.find(o => o.value === value);
+  if (!opt) return;
+  const old = transportLabel(row);
+  if (value === old) return;
+  transportPending.add(row.id);
   try {
-    await deviceApi.setMediaTransport(row.id, opt.transport, opt.mode)
-    row.mediaTransport = opt.transport
-    row.mediaTransportMode = opt.mode
-    ElMessage.success(`已切换为 ${opt.label}（对下次点播生效）`)
+    await deviceApi.setMediaTransport(row.id, opt.transport, opt.mode);
+    row.mediaTransport = opt.transport;
+    row.mediaTransportMode = opt.mode;
+    ElMessage.success(`已切换为 ${opt.label}（对下次点播生效）`);
   } catch (e) {
-    ElMessage.error(e.message || '切换失败')
+    ElMessage.error(e.message || "切换失败");
   } finally {
-    transportPending.delete(row.id)
+    transportPending.delete(row.id);
   }
 }
 
-const detailVisible = ref(false)
-const detailTarget = ref(null)
+const detailVisible = ref(false);
+const detailTarget = ref(null);
 
 function openDetail(row) {
-  detailTarget.value = row
-  detailVisible.value = true
+  detailTarget.value = row;
+  detailVisible.value = true;
 }
 
 /* ---------------- 导出设备列表（CSV） ---------------- */
@@ -663,177 +809,196 @@ function openDetail(row) {
 async function exportCsv() {
   try {
     // limit=0 不分页，拉全量后导出
-    const data = await deviceApi.list({ start: 0, limit: 0 })
-    const list = data?.deviceList || []
+    const data = await deviceApi.list({ start: 0, limit: 0 });
+    const list = data?.deviceList || [];
     if (!list.length) {
-      ElMessage.warning('没有可导出的设备')
-      return
+      ElMessage.warning("没有可导出的设备");
+      return;
     }
-    const header = ['设备国标编号', '名称', '厂商', '型号', '在线状态', '流传输', 'IP 地址', '通道数', '最后注册']
-    const rows = list.map((d) => [
+    const header = [
+      "设备国标编号",
+      "名称",
+      "厂商",
+      "型号",
+      "在线状态",
+      "流传输",
+      "IP 地址",
+      "通道数",
+      "最后注册"
+    ];
+    const rows = list.map(d => [
       d.id,
-      d.customName || d.name || '',
-      d.manufacturer || '',
-      d.model || '',
-      d.online ? '在线' : '离线',
-      d.mediaTransport || 'UDP',
-      d.remoteIp || '',
+      d.customName || d.name || "",
+      d.manufacturer || "",
+      d.model || "",
+      d.online ? "在线" : "离线",
+      d.mediaTransport || "UDP",
+      d.remoteIp || "",
       d.channelCount ?? 0,
-      d.lastRegisterAt || ''
-    ])
-    const csv = '\uFEFF' + [header, ...rows]
-      .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))
-      .join('\r\n')
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = `设备列表-${new Date().toISOString().slice(0, 10)}.csv`
-    a.click()
-    URL.revokeObjectURL(a.href)
-    ElMessage.success(`已导出 ${list.length} 台设备`)
+      d.lastRegisterAt || ""
+    ]);
+    const csv =
+      "\uFEFF" +
+      [header, ...rows]
+        .map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(","))
+        .join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `设备列表-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    ElMessage.success(`已导出 ${list.length} 台设备`);
   } catch (e) {
-    ElMessage.error(e.message || '导出失败')
+    ElMessage.error(e.message || "导出失败");
   }
 }
 
 async function collect(row) {
-  busy.value = row.id
+  busy.value = row.id;
   try {
-    await deviceApi.collect(row.id)
-    ElMessage.success(`已下发采集：${row.id}`)
-    setTimeout(load, 2000)
+    await deviceApi.collect(row.id);
+    ElMessage.success(`已下发采集：${row.id}`);
+    setTimeout(load, 2000);
   } catch (e) {
-    ElMessage.error(e.message || '采集失败')
+    ElMessage.error(e.message || "采集失败");
   } finally {
-    busy.value = ''
+    busy.value = "";
   }
 }
 
 function startNameEdit(row) {
-  if (row._editing) return
-  row._editing = true
-  row._draftName = row.customName || ''
+  if (row._editing) return;
+  row._editing = true;
+  row._draftName = row.customName || "";
   nextTick(() => {
-    const input = document.querySelector('.name-input input')
-    if (input) input.focus()
-  })
+    const input = document.querySelector(".name-input input");
+    if (input) input.focus();
+  });
 }
 
 function cancelName(row) {
-  row.customName = row._draftName || ''
-  row._editing = false
+  row.customName = row._draftName || "";
+  row._editing = false;
 }
 
 /** 值未变化时不发请求：否则点一下别处就会打一次接口。 */
 async function saveName(row) {
   if (!row._editing) {
-    return
+    return;
   }
-  row._editing = false
-  const next = (row.customName || '').trim()
-  if (next === (row._savedName || '')) {
-    return
+  row._editing = false;
+  const next = (row.customName || "").trim();
+  if (next === (row._savedName || "")) {
+    return;
   }
-  namePending.add(row.id)
+  namePending.add(row.id);
   try {
-    await deviceApi.setName({ serial: row.id, custom_name: next })
-    row._savedName = next
-    row.customName = next
-    ElMessage.success('名称已保存')
+    await deviceApi.setName({ serial: row.id, custom_name: next });
+    row._savedName = next;
+    row.customName = next;
+    ElMessage.success("名称已保存");
   } catch (e) {
     // 回滚到上次成功的值，避免界面显示与后端不一致
-    row.customName = row._savedName || ''
-    ElMessage.error(e.message || '保存失败')
+    row.customName = row._savedName || "";
+    ElMessage.error(e.message || "保存失败");
   } finally {
-    namePending.delete(row.id)
+    namePending.delete(row.id);
   }
 }
 
 function openEdit(row) {
-  editTarget.value = row
-  form.customName = row.customName || ''
-  form.transportMode = transportLabel(row)
-  form.streamIndex = row.streamIndex || 'auto'
-  form.charset = row.charset || ''
-  form.catalogInterval = row.catalogInterval ?? 0
-  form.subscribeInterval = row.subscribeInterval ?? 0
-  form.catalogSubscribe = !!row.catalogSubscribe
-  form.alarmSubscribe = !!row.alarmSubscribe
-  form.positionSubscribe = !!row.positionSubscribe
-  form.recordCenter = !!row.recordCenter
-  form.password = ''
-  editDialog.value = true
+  editTarget.value = row;
+  form.customName = row.customName || "";
+  form.transportMode = transportLabel(row);
+  form.streamIndex = row.streamIndex || "auto";
+  form.charset = row.charset || "";
+  form.catalogInterval = row.catalogInterval ?? 0;
+  form.subscribeInterval = row.subscribeInterval ?? 0;
+  form.catalogSubscribe = !!row.catalogSubscribe;
+  form.alarmSubscribe = !!row.alarmSubscribe;
+  form.positionSubscribe = !!row.positionSubscribe;
+  form.recordCenter = !!row.recordCenter;
+  form.password = "";
+  editDialog.value = true;
 }
 
 async function doSave() {
-  if (!editTarget.value) return
-  saving.value = true
+  if (!editTarget.value) return;
+  saving.value = true;
   try {
-    const payload = { serial: editTarget.value.id, custom_name: form.customName }
+    const payload = {
+      serial: editTarget.value.id,
+      custom_name: form.customName
+    };
     // 后端对 null 是「不改」，传空串会真的清空，所以可选字段只在有值时下发
-    const transport = TRANSPORT_OPTIONS.find((o) => o.value === form.transportMode)
+    const transport = TRANSPORT_OPTIONS.find(
+      o => o.value === form.transportMode
+    );
     if (transport) {
-      payload.media_transport = transport.transport
-      payload.media_transport_mode = transport.mode
+      payload.media_transport = transport.transport;
+      payload.media_transport_mode = transport.mode;
     }
-    if (form.streamIndex) payload.stream_index = form.streamIndex
-    if (form.charset) payload.charset = form.charset
-    payload.catalog_interval = form.catalogInterval ?? 0
-    payload.subscribe_interval = form.subscribeInterval ?? 0
-    payload.catalog_subscribe = form.catalogSubscribe
-    payload.alarm_subscribe = form.alarmSubscribe
-    payload.position_subscribe = form.positionSubscribe
-    payload.record_center = form.recordCenter
-    if (form.password) payload.password = form.password
-    await deviceApi.setInfo(payload)
-    ElMessage.success('已保存')
-    editDialog.value = false
-    load()
+    if (form.streamIndex) payload.stream_index = form.streamIndex;
+    if (form.charset) payload.charset = form.charset;
+    payload.catalog_interval = form.catalogInterval ?? 0;
+    payload.subscribe_interval = form.subscribeInterval ?? 0;
+    payload.catalog_subscribe = form.catalogSubscribe;
+    payload.alarm_subscribe = form.alarmSubscribe;
+    payload.position_subscribe = form.positionSubscribe;
+    payload.record_center = form.recordCenter;
+    if (form.password) payload.password = form.password;
+    await deviceApi.setInfo(payload);
+    ElMessage.success("已保存");
+    editDialog.value = false;
+    load();
   } catch (e) {
-    ElMessage.error(e.message || '保存失败')
+    ElMessage.error(e.message || "保存失败");
   } finally {
-    saving.value = false
+    saving.value = false;
   }
 }
 
 async function remove(row) {
-  if (!(await confirmAction(
-    `确定删除设备 ${row.id}？该操作会同时删除其通道数据。`,
-    '删除确认',
-    { confirmButtonText: '删除' }
-  ))) return
+  if (
+    !(await confirmAction(
+      `确定删除设备 ${row.id}？该操作会同时删除其通道数据。`,
+      "删除确认",
+      { confirmButtonText: "删除" }
+    ))
+  )
+    return;
   try {
-    await deviceApi.remove(row.id)
-    ElMessage.success('已删除')
-    load()
+    await deviceApi.remove(row.id);
+    ElMessage.success("已删除");
+    load();
   } catch (e) {
-    ElMessage.error(e.message || '删除失败')
+    ElMessage.error(e.message || "删除失败");
   }
 }
 
-
 /* ==================== 添加设备：三个入口 ==================== */
 
-const registerDialog = ref(false)
-const registerRows = ref([])
+const registerDialog = ref(false);
+const registerRows = ref([]);
 /** 待补凭据的设备数，用于下拉项角标。 */
-const pendingRegistered = ref(0)
+const pendingRegistered = ref(0);
 
-const discoverDialog = ref(false)
-const discoverRows = ref([])
-const discovering = ref(false)
-const discoverLocalIp = ref('')
+const discoverDialog = ref(false);
+const discoverRows = ref([]);
+const discovering = ref(false);
+const discoverLocalIp = ref("");
 /** 目标 IP 段；留空走组播（仅同网段），填了走单播（可跨网段）。 */
-const discoverRange = ref('')
+const discoverRange = ref("");
 
 function onAddCommand(cmd) {
-  if (cmd === 'manual') {
-    openDahua()
-  } else if (cmd === 'register') {
-    registerDialog.value = true
-    loadRegister()
-  } else if (cmd === 'discover') {
-    discoverDialog.value = true
+  if (cmd === "manual") {
+    openDahua();
+  } else if (cmd === "register") {
+    registerDialog.value = true;
+    loadRegister();
+  } else if (cmd === "discover") {
+    discoverDialog.value = true;
   }
 }
 
@@ -845,105 +1010,104 @@ function onAddCommand(cmd) {
  */
 async function loadRegister() {
   try {
-    const list = await dahuaApi.registerList()
-    registerRows.value = (list || []).map((r) => ({
+    const list = await dahuaApi.registerList();
+    registerRows.value = (list || []).map(r => ({
       ...r,
-      username: 'admin',
-      password: '',
+      username: "admin",
+      password: "",
       adopting: false
-    }))
+    }));
     // 后端已经只返回待办，这里不再需要按 managed 过滤
-    pendingRegistered.value = registerRows.value.length
+    pendingRegistered.value = registerRows.value.length;
   } catch (e) {
-    ElMessage.error(e.message || '读取注册表失败')
+    ElMessage.error(e.message || "读取注册表失败");
   }
 }
 
 /** 纳管一台注册设备：账号密码由用户填，成功后立刻拉目录验证是否真的能登录。 */
 async function adoptRegistered(row) {
   if (!row.username || !row.password) {
-    ElMessage.warning('请填写该设备的账号和密码')
-    return
+    ElMessage.warning("请填写该设备的账号和密码");
+    return;
   }
-  row.adopting = true
+  row.adopting = true;
   try {
     await dahuaApi.adoptRegister({
       serial: row.serial,
       username: row.username,
       password: row.password,
       port: row.sdkPort
-    })
-    ElMessage.success(`已纳管 ${row.serial}`)
-    await loadRegister()
-    await load()
+    });
+    ElMessage.success(`已纳管 ${row.serial}`);
+    await loadRegister();
+    await load();
   } catch (e) {
-    ElMessage.error(e.message || '纳管失败')
+    ElMessage.error(e.message || "纳管失败");
   } finally {
-    row.adopting = false
+    row.adopting = false;
   }
 }
 
 async function ignoreRegistered(row) {
   try {
-    await dahuaApi.ignoreRegister({ serial: row.serial })
-    await loadRegister()
+    await dahuaApi.ignoreRegister({ serial: row.serial });
+    await loadRegister();
   } catch (e) {
-    ElMessage.error(e.message || '操作失败')
+    ElMessage.error(e.message || "操作失败");
   }
 }
 
 /** 搜索设备：填了 IP 段走单播（可跨网段），不填走组播（仅同网段）。 */
 async function runDiscover() {
-  discovering.value = true
+  discovering.value = true;
   try {
-    const range = discoverRange.value.trim()
+    const range = discoverRange.value.trim();
     const list = await deviceApi.discover({
       localIp: discoverLocalIp.value || undefined,
       // 单播是逐地址探测，给足等待时间；组播 5 秒足够
       seconds: range ? 8 : 5,
       range: range || undefined
-    })
-    discoverRows.value = list || []
+    });
+    discoverRows.value = list || [];
     if (!discoverRows.value.length) {
       ElMessage.info(
         range
-          ? '该 IP 段没有设备应答（检查路由可达性与设备 37777 端口是否放行）'
-          : '同一广播域内没有设备应答（跨网段请填 IP 段）'
-      )
+          ? "该 IP 段没有设备应答（检查路由可达性与设备 37777 端口是否放行）"
+          : "同一广播域内没有设备应答（跨网段请填 IP 段）"
+      );
     }
   } catch (e) {
-    ElMessage.error(e.message || '搜索失败')
+    ElMessage.error(e.message || "搜索失败");
   } finally {
-    discovering.value = false
+    discovering.value = false;
   }
 }
 
 /** 把搜索结果带进手工录入弹窗：IP/序列号/端口都预填，只差账号密码。 */
 function useDiscovered(row) {
-  discoverDialog.value = false
+  discoverDialog.value = false;
   openDahua({
     serial: row.serial,
     host: row.ip,
     port: row.sdkPort || 37777,
-    username: 'admin',
-    password: ''
-  })
+    username: "admin",
+    password: ""
+  });
 }
 
 /** 后端返回的是 LocalDateTime 序列化串，去掉 T 便于阅读。 */
 function fmtRegTime(v) {
   if (!v) {
-    return '—'
+    return "—";
   }
-  return String(v).replace('T', ' ').slice(0, 19)
+  return String(v).replace("T", " ").slice(0, 19);
 }
 
 onMounted(() => {
-  load()
+  load();
   // 顺带读一次注册表：有设备在排队时按钮上要显示角标，否则用户不会想到去点下拉
-  loadRegister()
-})
-
+  loadRegister();
+});
 </script>
 
 <style scoped>
@@ -1007,7 +1171,9 @@ onMounted(() => {
 .name-text.is-editable {
   cursor: pointer;
   border-bottom: 1px dashed transparent;
-  transition: border-color 0.15s, color 0.15s;
+  transition:
+    border-color 0.15s,
+    color 0.15s;
   /* 单行显示：过长靠 ellipsis 截断，不换行撑高行 */
   display: block;
   overflow: hidden;

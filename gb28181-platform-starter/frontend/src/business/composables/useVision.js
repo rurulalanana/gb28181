@@ -1,6 +1,7 @@
-import { computed, onUnmounted, reactive, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
-import { visionApi } from '@biz/api'
+import { computed, onUnmounted, reactive, ref, watch } from "vue";
+import { ElMessage } from "element-plus";
+import { visionApi } from "@biz/api";
+import { readToken } from "@biz/api/http";
 
 /**
  * AI 检测的开关与结果获取。
@@ -31,28 +32,28 @@ export function useVision(options = {}) {
    *
    * 会被后端返回的 fps 覆盖（见 syncIntervalToBackend）。
    */
-  let intervalMs = options.intervalMs || 250
+  let intervalMs = options.intervalMs || 250;
 
   /** 是否尝试 WebSocket。 */
-  const wantWebSocket = options.useWebSocket !== false
+  const wantWebSocket = options.useWebSocket !== false;
 
   /** 后端总开关 + 模型可用性。false 时整块 UI 隐藏，而不是让人点了报错。 */
-  const enabled = ref(false)
-  const available = ref(false)
+  const enabled = ref(false);
+  const available = ref(false);
   /** 正在检测的通道键集合（设备编码/通道编码）。 */
-  const runningKeys = ref(new Set())
+  const runningKeys = ref(new Set());
   /** 通道键 → 最新检测结果。 */
-  const results = reactive({})
+  const results = reactive({});
   /** 通道键 → 是否已过期（连续多个周期没拿到新结果）。 */
-  const stale = reactive({})
+  const stale = reactive({});
   /** 每个通道最后一次拿到结果的时间戳。 */
-  const lastAt = reactive({})
+  const lastAt = reactive({});
 
   /** 当前正在轮询的通道键（只轮「上屏且已开启检测」的通道，避免无谓请求）。 */
-  let watched = []
-  let timer = null
+  let watched = [];
+  let timer = null;
   /** 开关请求进行中，防止连点。 */
-  const pending = ref(new Set())
+  const pending = ref(new Set());
 
   /**
    * 过期阈值：连续 3 个周期没更新就认为断了。
@@ -66,42 +67,42 @@ export function useVision(options = {}) {
    *
    * <p>用函数而不是常量：intervalMs 会被后端 fps 覆盖，常量会锁死旧值。
    */
-  const staleAfterMs = () => intervalMs * 3
+  const staleAfterMs = () => intervalMs * 3;
 
-  const isOn = (key) => !!key && runningKeys.value.has(key)
+  const isOn = key => !!key && runningKeys.value.has(key);
 
-  const boxesOf = (key) => {
-    const r = results[key]
-    if (!r || stale[key]) return []
-    return r.detections || []
-  }
+  const boxesOf = key => {
+    const r = results[key];
+    if (!r || stale[key]) return [];
+    return r.detections || [];
+  };
 
-  const isStale = (key) => !!stale[key]
+  const isStale = key => !!stale[key];
 
-  const summaryOf = (key) => {
-    const r = results[key]
-    return r && r.counts ? r.counts : {}
-  }
+  const summaryOf = key => {
+    const r = results[key];
+    return r && r.counts ? r.counts : {};
+  };
 
   /** 拉一次总览，同步「哪些通道在检测」。 */
   async function refreshStatus() {
     try {
-      const s = await visionApi.status()
-      enabled.value = !!s.enabled
-      available.value = !!s.available
-      const set = new Set()
+      const s = await visionApi.status();
+      enabled.value = !!s.enabled;
+      available.value = !!s.available;
+      const set = new Set();
       for (const r of s.running || []) {
-        if (r && r.channel) set.add(r.channel)
+        if (r && r.channel) set.add(r.channel);
       }
-      runningKeys.value = set
-      syncIntervalToBackend(s && s.fps)
+      runningKeys.value = set;
+      syncIntervalToBackend(s && s.fps);
     } catch {
       /*
        * 状态查询失败不弹错：这个接口每秒可能被调，网络抖动时弹窗会刷屏。
        * 静默降级成「不可用」，UI 上按钮变灰即可。
        */
-      enabled.value = false
-      available.value = false
+      enabled.value = false;
+      available.value = false;
     }
   }
 
@@ -121,25 +122,25 @@ export function useVision(options = {}) {
    * <p>下限 150ms：再快就是纯空转了，后端不可能产出那么密的帧。
    */
   function syncIntervalToBackend(fps) {
-    if (!fps || fps <= 0) return
-    const next = Math.max(150, Math.round(1000 / fps))
-    if (next === intervalMs) return
-    intervalMs = next
+    if (!fps || fps <= 0) return;
+    const next = Math.max(150, Math.round(1000 / fps));
+    if (next === intervalMs) return;
+    intervalMs = next;
     // 定时器周期是创建时固定的，改间隔必须重建
     if (timer) {
-      stopTimer()
-      startTimer()
+      stopTimer();
+      startTimer();
     }
   }
 
   /** 拉一轮所有被观察通道的检测结果。 */
   async function pollDetections() {
-    const keys = watched
-    if (!keys.length) return
+    const keys = watched;
+    if (!keys.length) return;
     await Promise.all(
-      keys.map(async (key) => {
+      keys.map(async key => {
         try {
-          const d = await visionApi.detections(key)
+          const d = await visionApi.detections(key);
           /*
            * 只有 at 变了才算「拿到新结果」。
            *
@@ -147,140 +148,144 @@ export function useVision(options = {}) {
            * at 一直是同一个值」永远不会被判过期 —— 框会静静冻在画面上。
            * 现在拿同一个 at 反复回来，lastAt 不推进，超过阈值就标 stale。
            */
-          const at = d && d.at ? d.at : 0
-          const prevAt = results[key] && results[key].at
+          const at = d && d.at ? d.at : 0;
+          const prevAt = results[key] && results[key].at;
           if (at !== prevAt) {
-            lastAt[key] = Date.now()
+            lastAt[key] = Date.now();
           }
-          results[key] = d
-          stale[key] = false
+          results[key] = d;
+          stale[key] = false;
         } catch {
           // 单路失败只影响这一路，不要把整轮标记成失败
         }
       })
-    )
+    );
     /*
      * 统一判过期：以「最后一次拿到新结果的时刻」为基准。
      * 请求本身失败的情况（catch 分支）不推进 lastAt，同样会被判过期 ——
      * 这正是想要的：连不上后端时框不该继续留在画面上。
      */
-    const now = Date.now()
+    const now = Date.now();
     for (const key of keys) {
-      const at = lastAt[key] || 0
-      stale[key] = at > 0 && now - at > staleAfterMs()
+      const at = lastAt[key] || 0;
+      stale[key] = at > 0 && now - at > staleAfterMs();
     }
   }
 
   function stopTimer() {
     if (timer) {
-      clearTimeout(timer)
-      timer = null
+      clearTimeout(timer);
+      timer = null;
     }
   }
 
   // ==================== WebSocket 推送 ====================
 
   /** 当前连接。 */
-  let socket = null
+  let socket = null;
   /** 重连定时器。 */
-  let reconnectTimer = null
+  let reconnectTimer = null;
   /** 连续重连失败次数：用来做指数退避，避免服务端挂掉时疯狂重连。 */
-  let retryCount = 0
+  let retryCount = 0;
   /** 心跳定时器。 */
-  let pingTimer = null
+  let pingTimer = null;
   /** 连接是否已就绪（握手完成）。 */
-  const connected = ref(false)
+  const connected = ref(false);
 
-  const socketReady = () => !!socket && socket.readyState === WebSocket.OPEN
+  const socketReady = () => !!socket && socket.readyState === WebSocket.OPEN;
 
   /** 拼 WebSocket 地址。token 走 query —— new WebSocket() 带不了请求头。 */
   function socketUrl() {
-    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
-    const token = localStorage.getItem('gb_token') || ''
-    return `${proto}//${location.host}/api/v1/vision/ws?token=${encodeURIComponent(token)}`
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    const token = readToken();
+    return `${proto}//${location.host}/api/v1/vision/ws?token=${encodeURIComponent(token)}`;
   }
 
   /** 建立连接（幂等）。 */
   function ensureSocket() {
-    if (!wantWebSocket) return
-    if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
-      return
+    if (!wantWebSocket) return;
+    if (
+      socket &&
+      (socket.readyState === WebSocket.OPEN ||
+        socket.readyState === WebSocket.CONNECTING)
+    ) {
+      return;
     }
-    let ws
+    let ws;
     try {
-      ws = new WebSocket(socketUrl())
+      ws = new WebSocket(socketUrl());
     } catch {
       // 构造就失败（极少见）：直接降级轮询
-      fallbackToPolling()
-      return
+      fallbackToPolling();
+      return;
     }
-    socket = ws
+    socket = ws;
 
     ws.onopen = () => {
-      connected.value = true
-      retryCount = 0
+      connected.value = true;
+      retryCount = 0;
       // 连上了就不用轮询了
-      stopTimer()
-      sendWatch()
-      startPing()
-    }
+      stopTimer();
+      sendWatch();
+      startPing();
+    };
 
-    ws.onmessage = (ev) => {
-      let msg
+    ws.onmessage = ev => {
+      let msg;
       try {
-        msg = JSON.parse(ev.data)
+        msg = JSON.parse(ev.data);
       } catch {
-        return
+        return;
       }
-      if (msg.type === 'detections' && msg.data) {
-        applyPush(msg.data)
+      if (msg.type === "detections" && msg.data) {
+        applyPush(msg.data);
       }
       // hello / watching / pong 不需要处理
-    }
+    };
 
     ws.onerror = () => {
       // onclose 会跟着触发，这里不重复处理
-    }
+    };
 
     ws.onclose = () => {
-      connected.value = false
-      stopPing()
-      socket = null
+      connected.value = false;
+      stopPing();
+      socket = null;
       /*
        * 断线后要恢复轮询：否则用户看到的是「框停在那里不动」，
        * 而实际上数据已经不再更新了 —— 比不显示更糟。
        */
       if (watched.length) {
-        startTimer()
-        scheduleReconnect()
+        startTimer();
+        scheduleReconnect();
       }
-    }
+    };
   }
 
   /** 把推送结果写进状态。结构与 REST 完全一致，所以两条路径共用渲染逻辑。 */
   function applyPush(data) {
-    const now = Date.now()
+    const now = Date.now();
     for (const [key, d] of Object.entries(data)) {
-      if (!watched.includes(key)) continue
-      const prevAt = results[key] && results[key].at
+      if (!watched.includes(key)) continue;
+      const prevAt = results[key] && results[key].at;
       if (d.at !== prevAt) {
-        lastAt[key] = now
+        lastAt[key] = now;
       }
-      results[key] = d
-      stale[key] = false
+      results[key] = d;
+      stale[key] = false;
     }
     // 收到推送说明这一路是活的，顺手刷新过期判定
     for (const key of watched) {
-      const at = lastAt[key] || 0
-      stale[key] = at > 0 && now - at > staleAfterMs()
+      const at = lastAt[key] || 0;
+      stale[key] = at > 0 && now - at > staleAfterMs();
     }
   }
 
   /** 告诉服务端要看哪些通道。 */
   function sendWatch() {
-    if (!socketReady()) return
+    if (!socketReady()) return;
     try {
-      socket.send(JSON.stringify({ action: 'watch', channels: watched }))
+      socket.send(JSON.stringify({ action: "watch", channels: watched }));
     } catch {
       // 发送失败由 onclose 兜底
     }
@@ -294,21 +299,21 @@ export function useVision(options = {}) {
    * 既保活又让服务端的空闲回收不会误杀。
    */
   function startPing() {
-    stopPing()
+    stopPing();
     pingTimer = setInterval(() => {
-      if (!socketReady()) return
+      if (!socketReady()) return;
       try {
-        socket.send(JSON.stringify({ action: 'ping' }))
+        socket.send(JSON.stringify({ action: "ping" }));
       } catch {
         // 忽略
       }
-    }, 20_000)
+    }, 20_000);
   }
 
   function stopPing() {
     if (pingTimer) {
-      clearInterval(pingTimer)
-      pingTimer = null
+      clearInterval(pingTimer);
+      pingTimer = null;
     }
   }
 
@@ -320,34 +325,34 @@ export function useVision(options = {}) {
    * 既能快速恢复，又不会打爆服务端。
    */
   function scheduleReconnect() {
-    if (reconnectTimer || !watched.length || !wantWebSocket) return
-    const delay = Math.min(10_000, 1000 * Math.pow(2, retryCount))
-    retryCount++
+    if (reconnectTimer || !watched.length || !wantWebSocket) return;
+    const delay = Math.min(10_000, 1000 * Math.pow(2, retryCount));
+    retryCount++;
     reconnectTimer = setTimeout(() => {
-      reconnectTimer = null
-      if (watched.length) ensureSocket()
-    }, delay)
+      reconnectTimer = null;
+      if (watched.length) ensureSocket();
+    }, delay);
   }
 
   /** 关闭连接（页面卸载 / 没有要看的通道时）。 */
   function closeSocket() {
-    stopPing()
+    stopPing();
     if (reconnectTimer) {
-      clearTimeout(reconnectTimer)
-      reconnectTimer = null
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
     }
-    retryCount = 0
+    retryCount = 0;
     if (socket) {
-      const s = socket
-      socket = null
-      connected.value = false
+      const s = socket;
+      socket = null;
+      connected.value = false;
       // 先摘掉回调，避免主动关闭时触发重连
-      s.onopen = null
-      s.onmessage = null
-      s.onerror = null
-      s.onclose = null
+      s.onopen = null;
+      s.onmessage = null;
+      s.onerror = null;
+      s.onclose = null;
       try {
-        s.close()
+        s.close();
       } catch {
         // 已经关了
       }
@@ -356,8 +361,8 @@ export function useVision(options = {}) {
 
   /** WebSocket 不可用时退回轮询。 */
   function fallbackToPolling() {
-    if (!watched.length) return
-    startTimer()
+    if (!watched.length) return;
+    startTimer();
   }
 
   /**
@@ -373,25 +378,25 @@ export function useVision(options = {}) {
    * 这点偏差可以忽略，换来的是绝不乱序、绝不堆积。
    */
   function startTimer() {
-    if (timer) return
+    if (timer) return;
     const tick = async () => {
-      timer = null
-      if (typeof document !== 'undefined' && document.hidden) {
+      timer = null;
+      if (typeof document !== "undefined" && document.hidden) {
         // 页面不可见时跳过：后台标签页拉流本来就没意义，还白烧服务端 CPU
-        schedule()
-        return
+        schedule();
+        return;
       }
       try {
-        await pollDetections()
+        await pollDetections();
       } finally {
-        schedule()
+        schedule();
       }
-    }
+    };
     const schedule = () => {
-      if (timer || !watched.length) return
-      timer = setTimeout(tick, intervalMs)
-    }
-    schedule()
+      if (timer || !watched.length) return;
+      timer = setTimeout(tick, intervalMs);
+    };
+    schedule();
   }
 
   /**
@@ -401,23 +406,24 @@ export function useVision(options = {}) {
    * 无脑重建会让轮询永远等不到 1 秒就重置，结果永远不刷新。
    */
   function setWatched(keys) {
-    const next = [...new Set((keys || []).filter(Boolean))].sort()
-    const same = next.length === watched.length && next.every((k, i) => k === watched[i])
-    if (same) return
-    watched = next
+    const next = [...new Set((keys || []).filter(Boolean))].sort();
+    const same =
+      next.length === watched.length && next.every((k, i) => k === watched[i]);
+    if (same) return;
+    watched = next;
     // 清掉已不在观察列表里的残留，避免内存慢慢涨
     for (const k of Object.keys(results)) {
       if (!next.includes(k)) {
-        delete results[k]
-        delete stale[k]
-        delete lastAt[k]
+        delete results[k];
+        delete stale[k];
+        delete lastAt[k];
       }
     }
     if (!next.length) {
-      stopTimer()
+      stopTimer();
       // 没有要看的通道：断开连接，别让服务端白推
-      closeSocket()
-      return
+      closeSocket();
+      return;
     }
     /*
      * 优先走 WebSocket：它不受轮询周期限制，帧产生即到。
@@ -426,15 +432,15 @@ export function useVision(options = {}) {
      * 保证「开启检测后立刻能看到框」，而不是等连接建立。
      */
     if (wantWebSocket) {
-      ensureSocket()
-      sendWatch()
+      ensureSocket();
+      sendWatch();
     }
     if (socketReady()) {
       // 已连上：轮询不需要了
-      stopTimer()
+      stopTimer();
       // 但首帧仍要立刻取一次，否则要等下一次推送（最多 200ms）
-      pollDetections()
-      return
+      pollDetections();
+      return;
     }
     /*
      * 先起定时器，再立刻拉一次。
@@ -443,8 +449,8 @@ export function useVision(options = {}) {
      * startTimer 是「等 intervalMs 后才第一次请求」，所以必须紧跟着
      * 手动 pollDetections() 打头阵，否则第一帧要白等一个周期。
      */
-    startTimer()
-    pollDetections()
+    startTimer();
+    pollDetections();
   }
 
   /**
@@ -456,14 +462,14 @@ export function useVision(options = {}) {
    */
   async function toggle(key, on) {
     if (!key) {
-      ElMessage.warning('请先上屏一个通道')
-      return false
+      ElMessage.warning("请先上屏一个通道");
+      return false;
     }
-    if (pending.value.has(key)) return false
-    pending.value.add(key)
+    if (pending.value.has(key)) return false;
+    pending.value.add(key);
     try {
       if (on) {
-        await visionApi.start(key)
+        await visionApi.start(key);
         /*
          * 先本地把状态置为「开启」，不等 refreshStatus 那一趟往返。
          *
@@ -471,9 +477,9 @@ export function useVision(options = {}) {
          * 用户会看到「点了按钮没反应」。这里乐观更新，失败时下面的
          * catch 会弹错，refreshStatus 也会把真实状态拉回来。
          */
-        const next = new Set(runningKeys.value)
-        next.add(key)
-        runningKeys.value = next
+        const next = new Set(runningKeys.value);
+        next.add(key);
+        runningKeys.value = next;
         /*
          * 立刻取一次，别等 setWatched 被下一帧画面事件触发。
          * 首帧本来就要等 ffmpeg 起流（低延迟参数下约 0.3~0.7 秒），
@@ -484,52 +490,52 @@ export function useVision(options = {}) {
          * 用一次 HTTP 换取即时响应是值得的。后续更新交给推送。
          */
         if (watched.includes(key)) {
-          ensureSocket()
-          sendWatch()
-          pollDetections()
+          ensureSocket();
+          sendWatch();
+          pollDetections();
         }
-        ElMessage.success('已开启 AI 检测，画面出现目标后会实时框出')
+        ElMessage.success("已开启 AI 检测，画面出现目标后会实时框出");
       } else {
-        await visionApi.stop(key)
+        await visionApi.stop(key);
         // 关掉就把框清掉，否则会留在画面上让人以为还在检测
-        delete results[key]
-        delete stale[key]
-        delete lastAt[key]
-        ElMessage.success('已停止 AI 检测')
+        delete results[key];
+        delete stale[key];
+        delete lastAt[key];
+        ElMessage.success("已停止 AI 检测");
       }
-      await refreshStatus()
-      return true
+      await refreshStatus();
+      return true;
     } catch (e) {
-      ElMessage.error(e.message || (on ? '开启检测失败' : '停止检测失败'))
-      return false
+      ElMessage.error(e.message || (on ? "开启检测失败" : "停止检测失败"));
+      return false;
     } finally {
-      pending.value.delete(key)
+      pending.value.delete(key);
     }
   }
 
-  const isPending = (key) => pending.value.has(key)
+  const isPending = key => pending.value.has(key);
 
   /** 有任意一路在检测 —— 用来决定是否显示「AI 检测中」这类全局提示。 */
-  const anyRunning = computed(() => runningKeys.value.size > 0)
+  const anyRunning = computed(() => runningKeys.value.size > 0);
 
   onUnmounted(() => {
-    stopTimer()
-    closeSocket()
-  })
+    stopTimer();
+    closeSocket();
+  });
 
   // 后端总开关关掉时，不要再轮询/推送（否则每秒一次 400 错误）
-  watch(enabled, (v) => {
+  watch(enabled, v => {
     if (!v) {
-      stopTimer()
-      closeSocket()
+      stopTimer();
+      closeSocket();
     } else if (watched.length) {
       if (wantWebSocket) {
-        ensureSocket()
-        sendWatch()
+        ensureSocket();
+        sendWatch();
       }
-      startTimer()
+      startTimer();
     }
-  })
+  });
 
   return {
     enabled,
@@ -546,5 +552,5 @@ export function useVision(options = {}) {
     refreshStatus,
     setWatched,
     toggle
-  }
+  };
 }

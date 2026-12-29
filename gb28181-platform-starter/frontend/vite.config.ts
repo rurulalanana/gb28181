@@ -30,12 +30,16 @@ export default ({ mode }: ConfigEnv): UserConfigExport => {
       proxy: {
         "/api": {
           target: process.env.VITE_API_TARGET || "http://localhost:48088",
-          changeOrigin: true
+          changeOrigin: true,
+          ws: true
         },
-        "/rtp": {
-          target: process.env.VITE_MEDIA_TARGET || "http://localhost:8081",
-          changeOrigin: true
-        }
+        // ZLM 单端口使用 /rtp/，多端口和 SDK 则使用 /应用名/流名。
+        "^/(?:rtp/|(?!api/|record/|src/|assets/|node_modules/)[^/?]+/(?:[^/?]+[.]live[.]flv|[^/?]+/(?:[^/?]+/)*[^/?]+[.](?:m3u8|ts|m4s))(?:[?]|$))":
+          {
+            target: process.env.VITE_MEDIA_TARGET || "http://localhost:8081",
+            changeOrigin: true,
+            ws: true
+          }
       },
       // 预热文件以提前转换和缓存结果，降低启动期间的初始页面加载时长并防止转换瀑布
       warmup: {

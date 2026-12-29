@@ -21,14 +21,17 @@
     disabled 时渲染在原地，与改造前完全一致。
   -->
   <Teleport :to="teleportTarget || 'body'" :disabled="!teleportTarget">
-    <div v-if="visible" ref="layerRef" class="vision-layer" :class="{ 'is-stale': stale }" :style="layerStyle">
-      <div
-        v-for="(d, i) in boxes"
-        :key="i"
-        class="vision-box"
-        :style="d.style"
-      >
-        <span class="vision-label" :class="{ 'is-inside': d.inTop }">{{ d.text }}</span>
+    <div
+      v-if="visible"
+      ref="layerRef"
+      class="vision-layer"
+      :class="{ 'is-stale': stale }"
+      :style="layerStyle"
+    >
+      <div v-for="(d, i) in boxes" :key="i" class="vision-box" :style="d.style">
+        <span class="vision-label" :class="{ 'is-inside': d.inTop }">{{
+          d.text
+        }}</span>
       </div>
 
       <!-- 顶部汇总：一眼看到「现在画面里有几个人」 -->
@@ -41,8 +44,8 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useFullscreenOverlay } from '@biz/composables/useFullscreenOverlay'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useFullscreenOverlay } from "@biz/composables/useFullscreenOverlay";
 
 const props = defineProps({
   /**
@@ -55,21 +58,21 @@ const props = defineProps({
   stale: { type: Boolean, default: false },
   /** 中文标签映射，未命中时直接显示英文类名 */
   labelMap: { type: Object, default: () => ({}) }
-})
+});
 
 /** 目标类别 → 中文名。只覆盖常用几类，其余显示原文（COCO 80 类没必要全翻）。 */
 const DEFAULT_LABELS = {
-  person: '人',
-  car: '车',
-  truck: '卡车',
-  bus: '公交车',
-  bicycle: '自行车',
-  motorcycle: '摩托车',
-  dog: '狗',
-  cat: '猫'
-}
+  person: "人",
+  car: "车",
+  truck: "卡车",
+  bus: "公交车",
+  bicycle: "自行车",
+  motorcycle: "摩托车",
+  dog: "狗",
+  cat: "猫"
+};
 
-const layerRef = ref(null)
+const layerRef = ref(null);
 
 /**
  * 画面内容相对父容器的矩形（像素）。
@@ -77,31 +80,31 @@ const layerRef = ref(null)
  * <p>归一化坐标是相对「视频画面」的，而父容器（.video-box）比画面大（有黑边），
  * 所以必须把图层收缩到画面矩形上，框才不会整体偏移。
  */
-const rect = ref({ left: 0, top: 0, width: 0, height: 0 })
+const rect = ref({ left: 0, top: 0, width: 0, height: 0 });
 
 const layerStyle = computed(() => {
-  const r = rect.value
+  const r = rect.value;
   if (!r.width || !r.height) {
-    return {}
+    return {};
   }
   const style = {
     left: `${r.left}px`,
     top: `${r.top}px`,
     width: `${r.width}px`,
     height: `${r.height}px`
-  }
+  };
   /*
    * 全屏时图层被 teleport 进播放器根节点，那个元素是否 position: relative
    * 由播放器决定 —— 继续用 absolute 会把坐标算到不确定的祖先上。
    * 全屏元素占满视口，改成 fixed + 视口坐标就与嵌套层级无关了。
    */
   if (inFullscreen.value) {
-    style.position = 'fixed'
+    style.position = "fixed";
   }
-  return style
-})
+  return style;
+});
 
-const visible = computed(() => !props.stale && props.detections.length > 0)
+const visible = computed(() => !props.stale && props.detections.length > 0);
 
 /**
  * 进出全屏时的搬迁。
@@ -113,7 +116,7 @@ const {
   target: teleportTarget,
   fullscreen: inFullscreen,
   sync: syncFullscreen
-} = useFullscreenOverlay(layerRef)
+} = useFullscreenOverlay(layerRef);
 
 /**
  * 量出「画面内容」的矩形。
@@ -129,44 +132,44 @@ const {
  */
 function measure() {
   // 捎带校正全屏状态：见 useFullscreenOverlay 里关于「事件不一定派发」的说明
-  syncFullscreen()
-  const layer = layerRef.value
+  syncFullscreen();
+  const layer = layerRef.value;
   if (!layer || !layer.parentElement) {
-    return
+    return;
   }
-  const parent = layer.parentElement
-  const video = parent.querySelector('video')
+  const parent = layer.parentElement;
+  const video = parent.querySelector("video");
   /*
    * 全屏时父元素是播放器根节点，但图层用的是 position: fixed ——
    * 坐标基准是视口，所以原点取 (0,0)，而不是父元素的矩形。
    */
   const pr = inFullscreen.value
     ? { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }
-    : parent.getBoundingClientRect()
+    : parent.getBoundingClientRect();
   if (!pr.width || !pr.height) {
-    return
+    return;
   }
   if (!video) {
     // 画面还没起来：退回容器矩形，至少不会算出 NaN
-    rect.value = { left: 0, top: 0, width: pr.width, height: pr.height }
-    return
+    rect.value = { left: 0, top: 0, width: pr.width, height: pr.height };
+    return;
   }
-  const vr = video.getBoundingClientRect()
-  const nw = video.videoWidth || 0
-  const nh = video.videoHeight || 0
+  const vr = video.getBoundingClientRect();
+  const nw = video.videoWidth || 0;
+  const nh = video.videoHeight || 0;
   if (!vr.width || !vr.height || !nw || !nh) {
-    rect.value = { left: 0, top: 0, width: pr.width, height: pr.height }
-    return
+    rect.value = { left: 0, top: 0, width: pr.width, height: pr.height };
+    return;
   }
-  const scale = Math.min(vr.width / nw, vr.height / nh)
-  const dispW = nw * scale
-  const dispH = nh * scale
+  const scale = Math.min(vr.width / nw, vr.height / nh);
+  const dispW = nw * scale;
+  const dispH = nh * scale;
   rect.value = {
     left: vr.left - pr.left + (vr.width - dispW) / 2,
     top: vr.top - pr.top + (vr.height - dispH) / 2,
     width: dispW,
     height: dispH
-  }
+  };
 }
 
 /**
@@ -176,19 +179,19 @@ function measure() {
  * {@code getBoundingClientRect} 会强制回流，不节流会在多格同屏时变成性能问题。
  * 100ms 足够跟住「画面尺寸变化」这类慢变量。
  */
-let lastMeasureAt = 0
+let lastMeasureAt = 0;
 function measureThrottled() {
-  const now = Date.now()
+  const now = Date.now();
   if (now - lastMeasureAt < 100) {
-    return
+    return;
   }
-  lastMeasureAt = now
-  measure()
+  lastMeasureAt = now;
+  measure();
 }
 
-let resizeObserver = null
-let mutationObserver = null
-let alignTimer = null
+let resizeObserver = null;
+let mutationObserver = null;
+let alignTimer = null;
 
 /**
  * 挂观察者到当前父元素。
@@ -198,61 +201,64 @@ let alignTimer = null
  */
 function observeParent() {
   if (resizeObserver) {
-    resizeObserver.disconnect()
-    resizeObserver = null
+    resizeObserver.disconnect();
+    resizeObserver = null;
   }
   if (mutationObserver) {
-    mutationObserver.disconnect()
-    mutationObserver = null
+    mutationObserver.disconnect();
+    mutationObserver = null;
   }
-  const parent = layerRef.value && layerRef.value.parentElement
+  const parent = layerRef.value && layerRef.value.parentElement;
   if (!parent) {
-    return
+    return;
   }
   // 容器尺寸变化（分屏切换、窗口缩放、进出全屏）
-  if (typeof ResizeObserver !== 'undefined') {
-    resizeObserver = new ResizeObserver(() => measureThrottled())
-    resizeObserver.observe(parent)
+  if (typeof ResizeObserver !== "undefined") {
+    resizeObserver = new ResizeObserver(() => measureThrottled());
+    resizeObserver.observe(parent);
   }
   /*
    * video 元素会被播放器重建（卡顿重拉时 LivePlayer 整体换节点），
    * 只监听尺寸不够 —— 新节点的 videoWidth 要等 metadata 才有值。
    * 子树变动时重测，覆盖「换节点」与「metadata 到达」两种时机。
    */
-  mutationObserver = new MutationObserver(() => measureThrottled())
-  mutationObserver.observe(parent, { childList: true, subtree: true })
+  mutationObserver = new MutationObserver(() => measureThrottled());
+  mutationObserver.observe(parent, { childList: true, subtree: true });
 }
 
 onMounted(() => {
-  measure()
-  observeParent()
+  measure();
+  observeParent();
   // 起播后 2 秒内每 200ms 重测一次：metadata 到达的时刻不固定
-  alignTimer = setInterval(measureThrottled, 200)
+  alignTimer = setInterval(measureThrottled, 200);
   setTimeout(() => {
     if (alignTimer) {
-      clearInterval(alignTimer)
-      alignTimer = null
+      clearInterval(alignTimer);
+      alignTimer = null;
     }
-  }, 2000)
-})
+  }, 2000);
+});
 
 // 图层被 teleport 进出全屏：父元素换了，要重新挂观察者并立刻量一次
 watch(teleportTarget, () => {
   // 等 Vue 把 DOM 搬完再量，否则拿到的是搬之前的父元素
   requestAnimationFrame(() => {
-    observeParent()
-    measure()
-  })
-})
+    observeParent();
+    measure();
+  });
+});
 
 onBeforeUnmount(() => {
-  if (resizeObserver) resizeObserver.disconnect()
-  if (mutationObserver) mutationObserver.disconnect()
-  if (alignTimer) clearInterval(alignTimer)
-})
+  if (resizeObserver) resizeObserver.disconnect();
+  if (mutationObserver) mutationObserver.disconnect();
+  if (alignTimer) clearInterval(alignTimer);
+});
 
 // 检测结果变化时（画面可能刚换）也重测一次
-watch(() => props.detections, () => measureThrottled())
+watch(
+  () => props.detections,
+  () => measureThrottled()
+);
 
 /**
  * 把归一化框换算成百分比定位。
@@ -264,14 +270,15 @@ watch(() => props.detections, () => measureThrottled())
  * 不夹会让标签跑到画面外面。
  */
 const boxes = computed(() =>
-  props.detections.map((d) => {
-    const b = d.box || {}
-    const x = clamp01(b.x) * 100
-    const y = clamp01(b.y) * 100
-    const w = clamp01(b.w) * 100
-    const h = clamp01(b.h) * 100
-    const label = props.labelMap[d.label] || DEFAULT_LABELS[d.label] || d.label
-    const conf = typeof d.confidence === 'number' ? d.confidence.toFixed(2) : ''
+  props.detections.map(d => {
+    const b = d.box || {};
+    const x = clamp01(b.x) * 100;
+    const y = clamp01(b.y) * 100;
+    const w = clamp01(b.w) * 100;
+    const h = clamp01(b.h) * 100;
+    const label = props.labelMap[d.label] || DEFAULT_LABELS[d.label] || d.label;
+    const conf =
+      typeof d.confidence === "number" ? d.confidence.toFixed(2) : "";
     return {
       text: conf ? `${label} ${conf}` : label,
       /*
@@ -285,27 +292,27 @@ const boxes = computed(() =>
         width: `${w}%`,
         height: `${h}%`
       }
-    }
+    };
   })
-)
+);
 
 /** 顶部汇总文案：「人 ×2」这种。同一标签合并计数。 */
 const summary = computed(() => {
-  if (!props.detections.length) return ''
-  const counts = {}
+  if (!props.detections.length) return "";
+  const counts = {};
   for (const d of props.detections) {
-    const label = props.labelMap[d.label] || DEFAULT_LABELS[d.label] || d.label
-    counts[label] = (counts[label] || 0) + 1
+    const label = props.labelMap[d.label] || DEFAULT_LABELS[d.label] || d.label;
+    counts[label] = (counts[label] || 0) + 1;
   }
   return Object.entries(counts)
     .map(([k, v]) => `${k} ×${v}`)
-    .join('  ')
-})
+    .join("  ");
+});
 
 function clamp01(v) {
-  const n = Number(v)
-  if (!Number.isFinite(n)) return 0
-  return Math.min(1, Math.max(0, n))
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  return Math.min(1, Math.max(0, n));
 }
 </script>
 
@@ -330,7 +337,9 @@ function clamp01(v) {
   border: 2px solid #ff4d4f;
   border-radius: 3px;
   /* 深色描边 + 亮色主边：浅色背景（雪地/水面反光）上也能看清 */
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.45),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.18);
 }
 
 .vision-label {
@@ -387,7 +396,12 @@ function clamp01(v) {
 }
 
 @keyframes vision-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
 }
 </style>

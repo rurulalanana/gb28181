@@ -14,27 +14,44 @@
           <el-icon><Search /></el-icon> 搜索
         </el-button>
         <el-button @click="resetQuery">重置</el-button>
-<div class="filter-actions">
-            <el-button size="small" @click="goPlans">
-              <el-icon><Tickets /></el-icon> 录像计划
-            </el-button>
-            <el-button size="small" :loading="loading" @click="load">
-              <el-icon><Refresh /></el-icon> 刷新
-            </el-button>
-          </div>
+        <div class="filter-actions">
+          <el-button size="small" @click="goPlans">
+            <el-icon><Tickets /></el-icon> 录像计划
+          </el-button>
+          <el-button size="small" :loading="loading" @click="load">
+            <el-icon><Refresh /></el-icon> 刷新
+          </el-button>
+        </div>
       </div>
 
       <el-table ref="tableRef" v-loading="loading" :data="rows" stripe>
-        <el-table-column prop="serial" label="设备国标编号" min-width="190" sortable>
-          <template #default="{ row }"><span class="mono">{{ row.serial }}</span></template>
+        <el-table-column
+          prop="serial"
+          label="设备国标编号"
+          min-width="190"
+          sortable
+        >
+          <template #default="{ row }"
+            ><span class="mono">{{ row.serial }}</span></template
+          >
         </el-table-column>
-        <el-table-column prop="code" label="通道国标编号" min-width="190" sortable>
-          <template #default="{ row }"><span class="mono">{{ row.code }}</span></template>
+        <el-table-column
+          prop="code"
+          label="通道国标编号"
+          min-width="190"
+          sortable
+        >
+          <template #default="{ row }"
+            ><span class="mono">{{ row.code }}</span></template
+          >
         </el-table-column>
         <el-table-column label="通道名称" min-width="220" show-overflow-tooltip>
           <template #default="{ row }">
-            <span>{{ row.customName || row.name || '—' }}</span>
-            <span v-if="row.deviceCustomName || row.deviceName" class="text-dim">
+            <span>{{ row.customName || row.name || "—" }}</span>
+            <span
+              v-if="row.deviceCustomName || row.deviceName"
+              class="text-dim"
+            >
               @{{ row.deviceCustomName || row.deviceName }}
             </span>
           </template>
@@ -72,17 +89,26 @@
           </template>
         </el-table-column>
         <el-table-column prop="updatedAt" label="更新时间" width="180" sortable>
-          <template #default="{ row }"><span class="mono">{{ row.updatedAt || '—' }}</span></template>
+          <template #default="{ row }"
+            ><span class="mono">{{ row.updatedAt || "—" }}</span></template
+          >
         </el-table-column>
         <el-table-column prop="createdAt" label="创建时间" width="180" sortable>
-          <template #default="{ row }"><span class="mono">{{ row.createdAt || '—' }}</span></template>
+          <template #default="{ row }"
+            ><span class="mono">{{ row.createdAt || "—" }}</span></template
+          >
         </el-table-column>
         <el-table-column label="操作" width="190" align="center" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openDetail(row)">
               <el-icon><VideoPlay /></el-icon> 查看录像
             </el-button>
-            <el-button v-if="canDelete" link type="danger" @click="removeChannel(row)">
+            <el-button
+              v-if="canDelete"
+              link
+              type="danger"
+              @click="removeChannel(row)"
+            >
               <el-icon><Delete /></el-icon> 删除
             </el-button>
           </template>
@@ -106,51 +132,52 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import { confirmAction } from '@biz/utils/confirm'
-import { cloudRecordApi } from '@biz/api'
-import { useAuthStore } from '@biz/stores/auth'
-import { usePagination } from '@biz/composables/usePagination'
-import { useFillTableRows } from '@biz/composables/useFillTableRows'
-import TablePager from '@biz/components/TablePager.vue'
-import KeywordFilter from '@biz/components/KeywordFilter.vue'
+import { computed, onMounted, reactive, ref } from "vue";
+import { useRouter } from "vue-router";
+import { ElMessage } from "element-plus";
+import { confirmAction } from "@biz/utils/confirm";
+import { cloudRecordApi } from "@biz/api";
+import { useAuthStore } from "@biz/stores/auth";
+import { usePagination } from "@biz/composables/usePagination";
+import { useFillTableRows } from "@biz/composables/useFillTableRows";
+import TablePager from "@biz/components/TablePager.vue";
+import KeywordFilter from "@biz/components/KeywordFilter.vue";
 
-const router = useRouter()
-const auth = useAuthStore()
+const router = useRouter();
+const auth = useAuthStore();
 
 /** 删录像不可恢复，用独立的 cloud:delete（默认只有管理员有）。 */
-const canDelete = computed(() => auth.can('cloud:delete'))
+const canDelete = computed(() => auth.can("cloud:delete"));
 
-const rows = ref([])
-const loading = ref(false)
-const query = reactive({ q: '' })
+const rows = ref([]);
+const loading = ref(false);
+const query = reactive({ q: "" });
 
-const tableRef = ref(null)
-useFillTableRows(tableRef, () => rows.value.length)
+const tableRef = ref(null);
+useFillTableRows(tableRef, () => rows.value.length);
 
 /** 正在抓拍的通道键（`<设备编码>/<通道编码>`）。 */
-const capturing = ref('')
+const capturing = ref("");
 
-const { pager, offset, reset, setTotal, onPageChange, onSizeChange } = usePagination({
-  pageSize: 10,
-  load: () => load()
-})
+const { pager, offset, reset, setTotal, onPageChange, onSizeChange } =
+  usePagination({
+    pageSize: 10,
+    load: () => load()
+  });
 
 async function load() {
-  loading.value = true
+  loading.value = true;
   try {
-    const params = { start: offset.value, limit: pager.size }
-    if (query.q) params.q = query.q
-    const data = await cloudRecordApi.queryChannels(params)
-    rows.value = data?.rows || []
-    setTotal(data?.total ?? rows.value.length)
-    autoSnap()
+    const params = { start: offset.value, limit: pager.size };
+    if (query.q) params.q = query.q;
+    const data = await cloudRecordApi.queryChannels(params);
+    rows.value = data?.rows || [];
+    setTotal(data?.total ?? rows.value.length);
+    autoSnap();
   } catch (e) {
-    ElMessage.error(e.message || '加载云端录像通道失败')
+    ElMessage.error(e.message || "加载云端录像通道失败");
   } finally {
-    loading.value = false
+    loading.value = false;
   }
 }
 
@@ -167,40 +194,42 @@ async function load() {
  *
  * <p>仍然保留错开启动：即使后端已有限流，前端错开能少触发几个「任务繁忙」。
  */
-let snapAutoDone = false
-const snapFailed = reactive(new Set())
+let snapAutoDone = false;
+const snapFailed = reactive(new Set());
 
 function autoSnap() {
-  if (snapAutoDone) return
-  snapAutoDone = true
-  const todo = rows.value.filter((r) => !r.snapUrl && !snapFailed.has(`${r.serial}/${r.code}`))
+  if (snapAutoDone) return;
+  snapAutoDone = true;
+  const todo = rows.value.filter(
+    r => !r.snapUrl && !snapFailed.has(`${r.serial}/${r.code}`)
+  );
   todo.forEach((row, i) => {
     // 错开启动，避免同时拉多路把设备打爆；失败静默，不打扰用户
-    setTimeout(() => grabSnap(row, true), 400 + i * 1500)
-  })
+    setTimeout(() => grabSnap(row, true), 400 + i * 1500);
+  });
 }
 
 function search() {
-  reset()
-  load()
+  reset();
+  load();
 }
 
 function resetQuery() {
-  query.q = ''
-  search()
+  query.q = "";
+  search();
 }
 
 /** 进入通道详情（时间轴 / 列表双视图）。 */
 function openDetail(row) {
   router.push({
-    path: '/cloud/detail',
+    path: "/cloud/detail",
     query: { serial: row.serial, code: row.code }
-  })
+  });
 }
 
 /** 进入录像计划列表。 */
 function goPlans() {
-  router.push('/cloud/plans')
+  router.push("/cloud/plans");
 }
 
 /**
@@ -210,48 +239,57 @@ function goPlans() {
  * @param silent 静默模式：自动补抓失败时不打扰用户
  */
 async function grabSnap(row, silent = false) {
-  const key = `${row.serial}/${row.code}`
-  if (capturing.value === key) return
-  capturing.value = key
+  const key = `${row.serial}/${row.code}`;
+  if (capturing.value === key) return;
+  capturing.value = key;
   try {
-    const data = await cloudRecordApi.snapGrab({ serial: row.serial, code: row.code })
+    const data = await cloudRecordApi.snapGrab({
+      serial: row.serial,
+      code: row.code
+    });
     if (data?.url) {
-      row.snapUrl = data.url
-      snapFailed.delete(key)
+      row.snapUrl = data.url;
+      snapFailed.delete(key);
     } else if (!silent) {
-      ElMessage.error('抓取快照失败')
+      ElMessage.error("抓取快照失败");
     }
   } catch (e) {
     // 自动补抓失败记下来，本次会话不再重试（否则每次翻页都重新拉一遍流）
-    snapFailed.add(key)
-    if (!silent) ElMessage.error(e.message || '抓取快照失败')
+    snapFailed.add(key);
+    if (!silent) ElMessage.error(e.message || "抓取快照失败");
   } finally {
-    capturing.value = ''
+    capturing.value = "";
   }
 }
 
 /** 快照图加载失败（文件已过期被清理）→ 清掉地址，允许重新抓。 */
 function onSnapError(row) {
-  row.snapUrl = ''
+  row.snapUrl = "";
 }
 
 /** 删除该通道的全部云端录像。 */
 async function removeChannel(row) {
-  if (!(await confirmAction(
-    `确定删除通道「${row.customName || row.name || row.code}」的全部云端录像？文件将同时删除，不可恢复。`,
-    '删除确认',
-    { confirmButtonText: '删除' }
-  ))) return
+  if (
+    !(await confirmAction(
+      `确定删除通道「${row.customName || row.name || row.code}」的全部云端录像？文件将同时删除，不可恢复。`,
+      "删除确认",
+      { confirmButtonText: "删除" }
+    ))
+  )
+    return;
   try {
-    const data = await cloudRecordApi.removeChannel({ serial: row.serial, code: row.code })
-    ElMessage.success(`已删除 ${data?.deleted ?? 0} 条录像`)
-    load()
+    const data = await cloudRecordApi.removeChannel({
+      serial: row.serial,
+      code: row.code
+    });
+    ElMessage.success(`已删除 ${data?.deleted ?? 0} 条录像`);
+    load();
   } catch (e) {
-    ElMessage.error(e.message || '删除失败')
+    ElMessage.error(e.message || "删除失败");
   }
 }
 
-onMounted(load)
+onMounted(load);
 </script>
 
 <style scoped>

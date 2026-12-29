@@ -1,6 +1,5 @@
 <template>
   <div class="page is-fill">
-
     <!--
       本页已与其它列表页完全对齐：单张卡片、工具条在卡片内、不折叠。
 
@@ -18,9 +17,16 @@
           class="keyword-filter"
           @keyup.enter="applyFilter"
         >
-          <template #prefix><el-icon><Search /></el-icon></template>
+          <template #prefix
+            ><el-icon><Search /></el-icon
+          ></template>
         </el-input>
-        <el-select v-model="draft.status" placeholder="全部状态" clearable style="width: 128px">
+        <el-select
+          v-model="draft.status"
+          placeholder="全部状态"
+          clearable
+          style="width: 128px"
+        >
           <el-option label="正常" value="0" />
           <el-option label="停用" value="1" />
         </el-select>
@@ -64,11 +70,22 @@
         <el-table-column label="菜单名称" min-width="180">
           <template #default="{ row }">
             <span class="node">
-              <el-icon class="node-icon" :class="{ 'is-group': row.menuType === 'D' }" aria-hidden="true">
+              <el-icon
+                class="node-icon"
+                :class="{ 'is-group': row.menuType === 'D' }"
+                aria-hidden="true"
+              >
                 <component :is="iconOf(row)" />
               </el-icon>
-              <span class="node-title" :class="{ 'is-group': row.menuType === 'D' }" :title="row.title || row.menuKey">{{ row.title || row.menuKey }}</span>
-              <el-tag v-if="row.hidden" size="small" type="info" effect="plain">隐藏</el-tag>
+              <span
+                class="node-title"
+                :class="{ 'is-group': row.menuType === 'D' }"
+                :title="row.title || row.menuKey"
+                >{{ row.title || row.menuKey }}</span
+              >
+              <el-tag v-if="row.hidden" size="small" type="info" effect="plain"
+                >隐藏</el-tag
+              >
             </span>
           </template>
         </el-table-column>
@@ -81,33 +98,51 @@
           </template>
         </el-table-column>
 
-        <el-table-column prop="sortOrder" label="排序" width="64" align="center" />
+        <el-table-column
+          prop="sortOrder"
+          label="排序"
+          width="64"
+          align="center"
+        />
 
         <el-table-column label="权限标识" min-width="118">
           <template #default="{ row }">
-            <span v-if="row.perms" class="mono text-muted" :title="row.perms">{{ row.perms }}</span>
+            <span v-if="row.perms" class="mono text-muted" :title="row.perms">{{
+              row.perms
+            }}</span>
             <span v-else class="text-dim">—</span>
           </template>
         </el-table-column>
 
         <el-table-column label="路由地址" min-width="96">
           <template #default="{ row }">
-            <span v-if="row.path" class="mono text-muted" :title="row.path">{{ row.path }}</span>
+            <span v-if="row.path" class="mono text-muted" :title="row.path">{{
+              row.path
+            }}</span>
             <span v-else class="text-dim">—</span>
           </template>
         </el-table-column>
 
         <el-table-column label="组件路径" min-width="132">
           <template #default="{ row }">
-            <span v-if="row.component" class="mono text-muted" :title="row.component">{{ row.component }}</span>
+            <span
+              v-if="row.component"
+              class="mono text-muted"
+              :title="row.component"
+              >{{ row.component }}</span
+            >
             <span v-else class="text-dim">—</span>
           </template>
         </el-table-column>
 
         <el-table-column label="状态" width="66" align="center">
           <template #default="{ row }">
-            <el-tag :type="Number(row.status) === 1 ? 'info' : 'success'" size="small" effect="light">
-              {{ Number(row.status) === 1 ? '停用' : '正常' }}
+            <el-tag
+              :type="Number(row.status) === 1 ? 'info' : 'success'"
+              size="small"
+              effect="light"
+            >
+              {{ Number(row.status) === 1 ? "停用" : "正常" }}
             </el-tag>
           </template>
         </el-table-column>
@@ -116,11 +151,20 @@
           <template #default="{ row }">
             <div class="row-actions">
               <el-tooltip content="修改" placement="top">
-                <el-button :disabled="!canWrite" :aria-label="`修改 ${row.title || row.menuKey}`" @click="openEdit(row)">
+                <el-button
+                  :disabled="!canWrite"
+                  :aria-label="`修改 ${row.title || row.menuKey}`"
+                  @click="openEdit(row)"
+                >
                   <el-icon aria-hidden="true"><Edit /></el-icon>
                 </el-button>
               </el-tooltip>
-              <el-tooltip :content="row.menuType === 'B' ? '按钮下不能再加子项' : '新增子项'" placement="top">
+              <el-tooltip
+                :content="
+                  row.menuType === 'B' ? '按钮下不能再加子项' : '新增子项'
+                "
+                placement="top"
+              >
                 <el-button
                   :disabled="!canWrite || row.menuType === 'B'"
                   :aria-label="`在 ${row.title || row.menuKey} 下新增子项`"
@@ -144,14 +188,20 @@
 
         <template #empty>
           <div class="empty-cell">
-            {{ loading ? '加载中…' : '没有匹配的菜单' }}
+            {{ loading ? "加载中…" : "没有匹配的菜单" }}
           </div>
         </template>
       </el-table>
     </el-card>
 
     <!-- ============ 新增 / 修改 ============ -->
-    <el-dialog v-model="dialog" :title="dialogTitle" width="600px" top="6vh" destroy-on-close>
+    <el-dialog
+      v-model="dialog"
+      :title="dialogTitle"
+      width="600px"
+      top="6vh"
+      destroy-on-close
+    >
       <el-form :model="form" label-width="94px" label-position="right">
         <el-form-item v-if="form.menuType !== 'D'" label="上级节点" required>
           <el-tree-select
@@ -177,12 +227,28 @@
         </el-form-item>
 
         <el-form-item label="菜单名称" required>
-          <el-input v-model="form.title" maxlength="64" placeholder="显示在侧栏上的文字" class="form-control" />
+          <el-input
+            v-model="form.title"
+            maxlength="64"
+            placeholder="显示在侧栏上的文字"
+            class="form-control"
+          />
         </el-form-item>
 
         <el-form-item v-if="form.menuType !== 'B'" label="图标">
-          <el-select v-model="form.icon" clearable filterable placeholder="默认不显示图标" class="form-control">
-            <el-option v-for="ic in ICON_OPTIONS" :key="ic" :label="ic" :value="ic">
+          <el-select
+            v-model="form.icon"
+            clearable
+            filterable
+            placeholder="默认不显示图标"
+            class="form-control"
+          >
+            <el-option
+              v-for="ic in ICON_OPTIONS"
+              :key="ic"
+              :label="ic"
+              :value="ic"
+            >
               <span class="icon-option">
                 <el-icon aria-hidden="true"><component :is="ic" /></el-icon>
                 <span>{{ ic }}</span>
@@ -192,13 +258,23 @@
         </el-form-item>
 
         <el-form-item label="显示排序">
-          <el-input-number v-model="form.sortOrder" :min="0" :max="9999" controls-position="right" />
+          <el-input-number
+            v-model="form.sortOrder"
+            :min="0"
+            :max="9999"
+            controls-position="right"
+          />
           <span class="inline-hint">同级升序，留空自动排到末尾</span>
         </el-form-item>
 
         <template v-if="form.menuType === 'M'">
           <el-form-item label="路由地址" required>
-            <el-input v-model="form.path" maxlength="160" placeholder="如 /devices" class="form-control" />
+            <el-input
+              v-model="form.path"
+              maxlength="160"
+              placeholder="如 /devices"
+              class="form-control"
+            />
           </el-form-item>
           <el-form-item label="组件路径" required>
             <el-select
@@ -207,7 +283,12 @@
               placeholder="views/ 下的组件"
               class="form-control"
             >
-              <el-option v-for="c in COMPONENT_OPTIONS" :key="c" :label="c" :value="c" />
+              <el-option
+                v-for="c in COMPONENT_OPTIONS"
+                :key="c"
+                :label="c"
+                :value="c"
+              />
             </el-select>
           </el-form-item>
         </template>
@@ -216,16 +297,26 @@
           <el-input
             v-model="form.perms"
             maxlength="128"
-            :placeholder="form.menuType === 'B' ? '如 device:write' : '留空 = 登录即可访问'"
+            :placeholder="
+              form.menuType === 'B' ? '如 device:write' : '留空 = 登录即可访问'
+            "
             class="form-control"
           />
           <span class="inline-hint">
-            {{ form.menuType === 'B' ? '需与后端权限点一致才真正生效' : '页面级权限，留空表示不校验' }}
+            {{
+              form.menuType === "B"
+                ? "需与后端权限点一致才真正生效"
+                : "页面级权限，留空表示不校验"
+            }}
           </span>
         </el-form-item>
 
         <el-form-item v-if="form.menuType !== 'B'" label="显示">
-          <el-switch v-model="form.visible" active-text="显示" inactive-text="隐藏" />
+          <el-switch
+            v-model="form.visible"
+            active-text="显示"
+            inactive-text="隐藏"
+          />
           <span class="inline-hint">隐藏后不进侧栏，直连 URL 仍可打开</span>
         </el-form-item>
 
@@ -239,321 +330,333 @@
       </el-form>
       <template #footer>
         <el-button @click="dialog = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="submit">保存</el-button>
+        <el-button type="primary" :loading="saving" @click="submit"
+          >保存</el-button
+        >
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
-import { confirmAction } from '@biz/utils/confirm'
-import { menuApi } from '@biz/api'
-import { COMPONENT_OPTIONS, ICON_OPTIONS } from '@biz/menu/seed'
-import { useAuthStore } from '@biz/stores/auth'
+import { computed, onMounted, reactive, ref } from "vue";
+import { ElMessage } from "element-plus";
+import { confirmAction } from "@biz/utils/confirm";
+import { menuApi } from "@biz/api";
+import { COMPONENT_OPTIONS, ICON_OPTIONS } from "@biz/menu/seed";
+import { useAuthStore } from "@biz/stores/auth";
 
-const auth = useAuthStore()
+const auth = useAuthStore();
 
-const canWrite = computed(() => auth.can('menu:write'))
+const canWrite = computed(() => auth.can("menu:write"));
 
-const rows = ref([])
-const loading = ref(false)
-const saving = ref(false)
-const dialog = ref(false)
-const expandAll = ref(true)
-const selection = ref([])
+const rows = ref([]);
+const loading = ref(false);
+const saving = ref(false);
+const dialog = ref(false);
+const expandAll = ref(true);
+const selection = ref([]);
 
 /** 输入中的条件；点「搜索」才写进 {@link applied}，与其它列表页行为一致。 */
-const draft = reactive({ title: '', status: '' })
-const applied = reactive({ title: '', status: '' })
+const draft = reactive({ title: "", status: "" });
+const applied = reactive({ title: "", status: "" });
 
 function applyFilter() {
-  applied.title = draft.title.trim()
-  applied.status = draft.status
+  applied.title = draft.title.trim();
+  applied.status = draft.status;
 }
 
 function resetFilter() {
-  draft.title = ''
-  draft.status = ''
-  applyFilter()
+  draft.title = "";
+  draft.status = "";
+  applyFilter();
 }
 
 async function load() {
-  loading.value = true
+  loading.value = true;
   try {
-    const data = await menuApi.config()
-    rows.value = data?.items || []
+    const data = await menuApi.config();
+    rows.value = data?.items || [];
   } catch (e) {
-    ElMessage.error(e.message || '加载菜单失败')
+    ElMessage.error(e.message || "加载菜单失败");
   } finally {
-    loading.value = false
+    loading.value = false;
   }
 }
 
 /* ==================== 树与筛选 ==================== */
 
-const TYPE_ORDER = { D: 0, M: 1, B: 2 }
+const TYPE_ORDER = { D: 0, M: 1, B: 2 };
 
 function bySort(a, b) {
-  const d = (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
-  return d !== 0 ? d : String(a.menuKey).localeCompare(String(b.menuKey))
+  const d = (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+  return d !== 0 ? d : String(a.menuKey).localeCompare(String(b.menuKey));
 }
 
 /** 全部行 → 三层树（目录 → 菜单 → 按钮），同级按 sortOrder 升序。 */
 const fullTree = computed(() => {
-  const nodes = new Map(rows.value.map((r) => [r.menuKey, { ...r, children: [] }]))
-  const roots = []
-  nodes.forEach((n) => {
-    const parent = n.parentKey ? nodes.get(n.parentKey) : null
+  const nodes = new Map(
+    rows.value.map(r => [r.menuKey, { ...r, children: [] }])
+  );
+  const roots = [];
+  nodes.forEach(n => {
+    const parent = n.parentKey ? nodes.get(n.parentKey) : null;
     if (parent) {
-      parent.children.push(n)
+      parent.children.push(n);
     } else {
-      roots.push(n)
+      roots.push(n);
     }
-  })
-  const sortRec = (list) => {
-    list.sort((a, b) => (TYPE_ORDER[a.menuType] ?? 9) - (TYPE_ORDER[b.menuType] ?? 9) || bySort(a, b))
-    list.forEach((n) => sortRec(n.children))
-  }
-  sortRec(roots)
-  return roots
-})
+  });
+  const sortRec = list => {
+    list.sort(
+      (a, b) =>
+        (TYPE_ORDER[a.menuType] ?? 9) - (TYPE_ORDER[b.menuType] ?? 9) ||
+        bySort(a, b)
+    );
+    list.forEach(n => sortRec(n.children));
+  };
+  sortRec(roots);
+  return roots;
+});
 
 /** 聚合搜索：名称 / 标识 / 路由 / 组件 任一命中；命中子节点时保留父链。 */
 function matches(row) {
-  const kw = applied.title.toLowerCase()
+  const kw = applied.title.toLowerCase();
   if (kw) {
     const hay = [row.title, row.menuKey, row.perms, row.path, row.component]
       .filter(Boolean)
-      .map((v) => String(v).toLowerCase())
-    if (!hay.some((v) => v.includes(kw))) return false
+      .map(v => String(v).toLowerCase());
+    if (!hay.some(v => v.includes(kw))) return false;
   }
-  if (applied.status !== '' && String(row.status ?? 0) !== applied.status) return false
-  return true
+  if (applied.status !== "" && String(row.status ?? 0) !== applied.status)
+    return false;
+  return true;
 }
 
 const tree = computed(() => {
-  const kw = applied.title.toLowerCase()
-  const statusFilter = applied.status !== ''
-  const walk = (list) =>
+  const kw = applied.title.toLowerCase();
+  const statusFilter = applied.status !== "";
+  const walk = list =>
     list
-      .map((n) => {
-        const kids = walk(n.children || [])
+      .map(n => {
+        const kids = walk(n.children || []);
         const self =
           (!kw && !statusFilter) ||
-          [n.title, n.menuKey, n.perms, n.path, n.component]
+          ([n.title, n.menuKey, n.perms, n.path, n.component]
             .filter(Boolean)
-            .some((v) => String(v).toLowerCase().includes(kw)) &&
-          (!statusFilter || String(n.status ?? 0) === applied.status)
-        return self || kids.length ? { ...n, children: kids } : null
+            .some(v => String(v).toLowerCase().includes(kw)) &&
+            (!statusFilter || String(n.status ?? 0) === applied.status));
+        return self || kids.length ? { ...n, children: kids } : null;
       })
-      .filter(Boolean)
+      .filter(Boolean);
   // 没有任何筛选时直接用原树，避免每次都深拷贝
-  if (!kw && !statusFilter) return fullTree.value
-  return walk(fullTree.value)
-})
+  if (!kw && !statusFilter) return fullTree.value;
+  return walk(fullTree.value);
+});
 
 /* ==================== 显示辅助 ==================== */
 
 function typeName(t) {
-  return t === 'D' ? '目录' : t === 'B' ? '按钮' : '菜单'
+  return t === "D" ? "目录" : t === "B" ? "按钮" : "菜单";
 }
 
 function typeTag(t) {
-  return t === 'D' ? 'primary' : t === 'B' ? 'warning' : 'success'
+  return t === "D" ? "primary" : t === "B" ? "warning" : "success";
 }
 
 /** 目录用文件夹图标；菜单/按钮用自身图标，按钮没有图标时退化成圆形标记。 */
 function iconOf(row) {
-  if (row.menuType === 'D') return 'FolderOpened'
-  return row.icon || (row.menuType === 'B' ? 'Pointer' : 'Document')
+  if (row.menuType === "D") return "FolderOpened";
+  return row.icon || (row.menuType === "B" ? "Pointer" : "Document");
 }
 
 function rowClass({ row }) {
-  return row.menuType === 'D' ? 'menu-group-row' : ''
+  return row.menuType === "D" ? "menu-group-row" : "";
 }
 
 function onSelectionChange(rowsSelected) {
-  selection.value = rowsSelected
+  selection.value = rowsSelected;
 }
 
 /* ==================== 表单 ==================== */
 
 const form = reactive({
-  menuKey: '',
-  parentKey: '',
-  menuType: 'M',
-  title: '',
-  icon: '',
+  menuKey: "",
+  parentKey: "",
+  menuType: "M",
+  title: "",
+  icon: "",
   sortOrder: null,
   visible: true,
-  path: '',
-  component: '',
-  perms: '',
+  path: "",
+  component: "",
+  perms: "",
   status: 0
-})
+});
 
 const dialogTitle = computed(() => {
-  if (!form.menuKey) return form.menuType === 'D' ? '新增目录' : form.menuType === 'B' ? '新增按钮' : '新增菜单'
-  return `修改${typeName(form.menuType)} · ${form.title || form.menuKey}`
-})
+  if (!form.menuKey)
+    return form.menuType === "D"
+      ? "新增目录"
+      : form.menuType === "B"
+        ? "新增按钮"
+        : "新增菜单";
+  return `修改${typeName(form.menuType)} · ${form.title || form.menuKey}`;
+});
 
 const typeHint = computed(() => {
-  if (form.menuType === 'D') return '目录只做侧栏分组，没有页面'
-  if (form.menuType === 'B') return '按钮只承载权限标识，不产生路由'
-  return '菜单对应一个可打开的页面'
-})
+  if (form.menuType === "D") return "目录只做侧栏分组，没有页面";
+  if (form.menuType === "B") return "按钮只承载权限标识，不产生路由";
+  return "菜单对应一个可打开的页面";
+});
 
 /** 上级候选：菜单只能挂目录；按钮挂菜单（也允许挂目录，兼容历史数据）。 */
 const parentOptions = computed(() => {
-  const dirs = fullTree.value.filter((n) => n.menuType === 'D')
-  if (form.menuType === 'B') {
-    return dirs.map((d) => ({
+  const dirs = fullTree.value.filter(n => n.menuType === "D");
+  if (form.menuType === "B") {
+    return dirs.map(d => ({
       ...d,
-      children: (d.children || []).filter((c) => c.menuType === 'M')
-    }))
+      children: (d.children || []).filter(c => c.menuType === "M")
+    }));
   }
-  return dirs.map((d) => ({ ...d, children: [] }))
-})
+  return dirs.map(d => ({ ...d, children: [] }));
+});
 
 function openCreate(parentRow) {
   Object.assign(form, {
-    menuKey: '',
-    parentKey: '',
-    menuType: 'M',
-    title: '',
-    icon: '',
+    menuKey: "",
+    parentKey: "",
+    menuType: "M",
+    title: "",
+    icon: "",
     sortOrder: null,
     visible: true,
-    path: '',
-    component: '',
-    perms: '',
+    path: "",
+    component: "",
+    perms: "",
     status: 0
-  })
+  });
   if (parentRow) {
-    if (parentRow.menuType === 'D') {
-      form.menuType = 'M'
-      form.parentKey = parentRow.menuKey
-    } else if (parentRow.menuType === 'M') {
-      form.menuType = 'B'
-      form.parentKey = parentRow.menuKey
+    if (parentRow.menuType === "D") {
+      form.menuType = "M";
+      form.parentKey = parentRow.menuKey;
+    } else if (parentRow.menuType === "M") {
+      form.menuType = "B";
+      form.parentKey = parentRow.menuKey;
     }
   }
-  dialog.value = true
+  dialog.value = true;
 }
 
 function openEdit(row) {
   Object.assign(form, {
     menuKey: row.menuKey,
-    parentKey: row.parentKey || '',
+    parentKey: row.parentKey || "",
     menuType: row.menuType,
-    title: row.title || '',
-    icon: row.icon || '',
+    title: row.title || "",
+    icon: row.icon || "",
     sortOrder: row.sortOrder ?? null,
     visible: !row.hidden,
-    path: row.path || '',
-    component: row.component || '',
-    perms: row.perms || '',
+    path: row.path || "",
+    component: row.component || "",
+    perms: row.perms || "",
     status: Number(row.status ?? 0)
-  })
-  dialog.value = true
+  });
+  dialog.value = true;
 }
 
 async function submit() {
   if (!form.title.trim()) {
-    ElMessage.warning('菜单名称不能为空')
-    return
+    ElMessage.warning("菜单名称不能为空");
+    return;
   }
-  if (form.menuType !== 'D' && !form.parentKey) {
-    ElMessage.warning('请选择上级节点')
-    return
+  if (form.menuType !== "D" && !form.parentKey) {
+    ElMessage.warning("请选择上级节点");
+    return;
   }
-  if (form.menuType === 'M' && (!form.path.trim() || !form.component)) {
-    ElMessage.warning('菜单必须有路由地址和组件路径')
-    return
+  if (form.menuType === "M" && (!form.path.trim() || !form.component)) {
+    ElMessage.warning("菜单必须有路由地址和组件路径");
+    return;
   }
-  if (form.menuType === 'B' && !form.perms.trim()) {
-    ElMessage.warning('按钮必须有权限标识')
-    return
+  if (form.menuType === "B" && !form.perms.trim()) {
+    ElMessage.warning("按钮必须有权限标识");
+    return;
   }
-  saving.value = true
+  saving.value = true;
   try {
     await menuApi.save({
       menu_key: form.menuKey || null,
-      parent_key: form.menuType === 'D' ? null : form.parentKey,
+      parent_key: form.menuType === "D" ? null : form.parentKey,
       menu_type: form.menuType,
       title: form.title.trim(),
-      icon: form.menuType === 'B' ? null : form.icon || null,
+      icon: form.menuType === "B" ? null : form.icon || null,
       sort_order: form.sortOrder,
-      hidden: form.menuType === 'B' ? false : !form.visible,
-      path: form.menuType === 'M' ? form.path.trim() : null,
-      component: form.menuType === 'M' ? form.component : null,
-      perms: form.menuType === 'D' ? null : form.perms.trim() || null,
+      hidden: form.menuType === "B" ? false : !form.visible,
+      path: form.menuType === "M" ? form.path.trim() : null,
+      component: form.menuType === "M" ? form.component : null,
+      perms: form.menuType === "D" ? null : form.perms.trim() || null,
       status: form.status
-    })
-    ElMessage.success('已保存')
-    dialog.value = false
-    await refresh()
+    });
+    ElMessage.success("已保存");
+    dialog.value = false;
+    await refresh();
   } catch (e) {
-    ElMessage.error(e.message || '保存失败')
+    ElMessage.error(e.message || "保存失败");
   } finally {
-    saving.value = false
+    saving.value = false;
   }
 }
 
 /* ==================== 删除 ==================== */
 
 async function removeOne(row) {
-  const hasChildren = (row.children || []).length > 0
+  const hasChildren = (row.children || []).length > 0;
   const ok = await confirmAction(
-    `确定删除「${row.title || row.menuKey}」？${hasChildren ? '它的全部下级会一起删除。' : ''}`,
-    '删除菜单',
-    { confirmButtonText: '删除' }
-  )
-  if (!ok) return
+    `确定删除「${row.title || row.menuKey}」？${hasChildren ? "它的全部下级会一起删除。" : ""}`,
+    "删除菜单",
+    { confirmButtonText: "删除" }
+  );
+  if (!ok) return;
   try {
-    await menuApi.remove(row.menuKey, hasChildren)
-    ElMessage.success('已删除')
-    await refresh()
+    await menuApi.remove(row.menuKey, hasChildren);
+    ElMessage.success("已删除");
+    await refresh();
   } catch (e) {
-    ElMessage.error(e.message || '删除失败')
+    ElMessage.error(e.message || "删除失败");
   }
 }
 
 async function removeSelection() {
-  if (!selection.value.length) return
-  const names = selection.value.map((r) => r.title || r.menuKey).join('、')
+  if (!selection.value.length) return;
+  const names = selection.value.map(r => r.title || r.menuKey).join("、");
   const ok = await confirmAction(
     `确定删除选中的 ${selection.value.length} 个节点？它们的全部下级会一起删除。\n${names}`,
-    '级联删除',
-    { confirmButtonText: '删除' }
-  )
-  if (!ok) return
+    "级联删除",
+    { confirmButtonText: "删除" }
+  );
+  if (!ok) return;
   try {
     for (const row of selection.value) {
-      await menuApi.remove(row.menuKey, true)
+      await menuApi.remove(row.menuKey, true);
     }
-    ElMessage.success('已删除')
-    selection.value = []
-    await refresh()
+    ElMessage.success("已删除");
+    selection.value = [];
+    await refresh();
   } catch (e) {
-    ElMessage.error(e.message || '删除失败')
+    ElMessage.error(e.message || "删除失败");
   }
 }
 
 /** 保存/删除后：重拉列表 + 重建动态路由与侧栏。 */
 async function refresh() {
-  await load()
-  await auth.loadMenuRows()
+  await load();
+  await auth.loadMenuRows();
 }
 
-onMounted(load)
+onMounted(load);
 </script>
 
 <style scoped>
-
-
 /* ==================== 表格 ==================== */
 
 .node {

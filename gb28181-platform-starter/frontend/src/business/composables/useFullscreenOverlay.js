@@ -1,4 +1,4 @@
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 /**
  * 全屏时把叠加层搬进全屏元素。
@@ -25,51 +25,52 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
  *   {@code target} 非空表示要 teleport 过去；{@code fullscreen} 为真时定位改用 fixed
  */
 export function useFullscreenOverlay(layerRef) {
-  const target = ref(null)
-  const fullscreen = ref(false)
+  const target = ref(null);
+  const fullscreen = ref(false);
   /** 图层本来该待的地方（`.video-box`）。退出全屏要回到它。 */
-  let host = null
+  let host = null;
 
   function captureHost() {
-    const el = layerRef.value
+    const el = layerRef.value;
     if (!el) {
-      return
+      return;
     }
-    const parent = el.parentElement
+    const parent = el.parentElement;
     if (!parent) {
-      return
+      return;
     }
     // 已经搬走了：此时的 parent 是搬迁目标，不是自然宿主
     if (target.value && parent === target.value) {
-      return
+      return;
     }
-    host = parent
+    host = parent;
   }
 
   function setTarget(el) {
     if (target.value === el) {
-      return
+      return;
     }
-    target.value = el
-    fullscreen.value = !!el
+    target.value = el;
+    fullscreen.value = !!el;
   }
 
   function resolve() {
-    captureHost()
-    const fs = typeof document === 'undefined' ? null : document.fullscreenElement
+    captureHost();
+    const fs =
+      typeof document === "undefined" ? null : document.fullscreenElement;
     if (!fs || !host) {
-      setTarget(null)
-      return
+      setTarget(null);
+      return;
     }
     /*
      * host !== fs：全屏的就是这一格自己（或它的祖先），本来就在渲染子树里，不用搬。
      * host.contains(fs)：全屏元素在这一格内部（播放器自己全屏），必须搬进去。
      * fs.querySelector('video')：没有画面元素的全屏与我们无关，别乱搬。
      */
-    if (host !== fs && host.contains(fs) && fs.querySelector('video')) {
-      setTarget(fs)
+    if (host !== fs && host.contains(fs) && fs.querySelector("video")) {
+      setTarget(fs);
     } else {
-      setTarget(null)
+      setTarget(null);
     }
   }
 
@@ -82,22 +83,22 @@ export function useFullscreenOverlay(layerRef) {
    */
   onMounted(() => {
     // webkit 前缀：Safari 15 之前只有带前缀的事件
-    document.addEventListener('fullscreenchange', resolve)
-    document.addEventListener('webkitfullscreenchange', resolve)
-    resolve()
-  })
+    document.addEventListener("fullscreenchange", resolve);
+    document.addEventListener("webkitfullscreenchange", resolve);
+    resolve();
+  });
 
   // 图层是 v-if 渲染的：挂载时机不固定，节点出现时补一次
-  watch(layerRef, (el) => {
+  watch(layerRef, el => {
     if (el) {
-      resolve()
+      resolve();
     }
-  })
+  });
 
   onBeforeUnmount(() => {
-    document.removeEventListener('fullscreenchange', resolve)
-    document.removeEventListener('webkitfullscreenchange', resolve)
-  })
+    document.removeEventListener("fullscreenchange", resolve);
+    document.removeEventListener("webkitfullscreenchange", resolve);
+  });
 
-  return { target, fullscreen, sync: resolve }
+  return { target, fullscreen, sync: resolve };
 }

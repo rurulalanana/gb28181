@@ -24,7 +24,11 @@
           @click="active = s.key"
         >
           {{ s.label }}
-          <span v-if="s.key === 'config' && cfgDirtyKeys.length" class="tab-dot" aria-hidden="true" />
+          <span
+            v-if="s.key === 'config' && cfgDirtyKeys.length"
+            class="tab-dot"
+            aria-hidden="true"
+          />
         </button>
       </nav>
 
@@ -39,20 +43,25 @@
           :disabled="!canConfig || !cfgDirtyKeys.length || cfgHasInvalid"
           @click="saveAllConfig"
         >
-          确定{{ cfgDirtyKeys.length ? `（${cfgDirtyKeys.length}）` : '' }}
+          确定{{ cfgDirtyKeys.length ? `（${cfgDirtyKeys.length}）` : "" }}
         </el-button>
-        <el-button :disabled="!cfgDirtyKeys.length" @click="discardCfgDrafts">取消</el-button>
+        <el-button :disabled="!cfgDirtyKeys.length" @click="discardCfgDrafts"
+          >取消</el-button
+        >
       </div>
     </header>
 
     <div class="settings-body">
       <section v-show="active === 'overview'" class="sec">
         <div class="sec-bar">
-          <p class="sec-sub">
-            服务状态、接入规模与媒体出流端口
-          </p>
-          <el-button text :icon="Refresh" :loading="loadingServer" @click="loadServer">
-          刷新
+          <p class="sec-sub">服务状态、接入规模与媒体出流端口</p>
+          <el-button
+            text
+            :icon="Refresh"
+            :loading="loadingServer"
+            @click="loadServer"
+          >
+            刷新
           </el-button>
         </div>
 
@@ -61,20 +70,26 @@
           <div class="kpi">
             <div class="kpi-label">
               设备
-              <HelpTip text="已注册到平台的 GB28181 设备。设备按心跳保活，超过阈值未收到心跳即判离线。" />
+              <HelpTip
+                text="已注册到平台的 GB28181 设备。设备按心跳保活，超过阈值未收到心跳即判离线。"
+              />
             </div>
             <div class="kpi-value">
-              {{ server.deviceOnline ?? '—' }}<span class="kpi-unit">/ {{ server.deviceTotal ?? '—' }}</span>
+              {{ server.deviceOnline ?? "—"
+              }}<span class="kpi-unit">/ {{ server.deviceTotal ?? "—" }}</span>
             </div>
             <div class="kpi-foot">在线 / 总数</div>
           </div>
           <div class="kpi">
             <div class="kpi-label">
               通道
-              <HelpTip text="设备通过目录查询上报的通道（摄像机）。通道在线状态跟随其所属设备。" />
+              <HelpTip
+                text="设备通过目录查询上报的通道（摄像机）。通道在线状态跟随其所属设备。"
+              />
             </div>
             <div class="kpi-value">
-              {{ server.channelOnline ?? '—' }}<span class="kpi-unit">/ {{ server.channelTotal ?? '—' }}</span>
+              {{ server.channelOnline ?? "—"
+              }}<span class="kpi-unit">/ {{ server.channelTotal ?? "—" }}</span>
             </div>
             <div class="kpi-foot">在线 / 总数</div>
           </div>
@@ -83,8 +98,12 @@
               已运行
               <HelpTip text="本次进程启动至今的时长。重启后从零开始计时。" />
             </div>
-            <div class="kpi-value kpi-value--text">{{ server.runningTime || '—' }}</div>
-            <div class="kpi-foot">{{ server.startUpTime || '启动时间未知' }}</div>
+            <div class="kpi-value kpi-value--text">
+              {{ server.runningTime || "—" }}
+            </div>
+            <div class="kpi-foot">
+              {{ server.startUpTime || "启动时间未知" }}
+            </div>
           </div>
         </div>
 
@@ -99,7 +118,7 @@
                 <HelpTip v-if="row.tip" :text="row.tip" />
               </span>
               <span class="info-value mono">
-                {{ row.value || '—' }}
+                {{ row.value || "—" }}
                 <el-button
                   v-if="row.copy && row.value"
                   text
@@ -122,7 +141,9 @@
               默认协议是 WebRTC（见 resolvePlayUrls 的 LIVE_DEFAULT_PROTOCOL）。
               曾错标为 WebSocket-FLV，排障时会照着去查 FLV 端口。
             -->
-            <el-tag size="small" effect="plain" type="success">默认 WebRTC</el-tag>
+            <el-tag size="small" effect="plain" type="success"
+              >默认 WebRTC</el-tag
+            >
           </div>
           <div class="info-list info-list--pairs">
             <div v-for="row in mediaRows" :key="row.label" class="info-row">
@@ -130,7 +151,7 @@
                 {{ row.label }}
                 <HelpTip :text="row.tip" />
               </span>
-              <span class="info-value mono">{{ row.value || '—' }}</span>
+              <span class="info-value mono">{{ row.value || "—" }}</span>
             </div>
           </div>
         </div>
@@ -138,18 +159,20 @@
 
       <section v-show="active === 'service'" class="sec">
         <div class="sec-bar">
-          <p class="sec-sub">
-            进程级重启与接口信息
-          </p>
+          <p class="sec-sub">进程级重启与接口信息</p>
         </div>
 
         <div class="panel">
           <div class="panel-head">
             <span class="panel-title">
               重启服务
-              <HelpTip text="优雅停机后由守护进程自动拉起，约 10 秒恢复；登录态已持久化，无需重新登录。若服务是裸 java -jar 启动（无守护进程），重启后不会自动恢复。" />
+              <HelpTip
+                text="优雅停机后由守护进程自动拉起，约 10 秒恢复；登录态已持久化，无需重新登录。若服务是裸 java -jar 启动（无守护进程），重启后不会自动恢复。"
+              />
             </span>
-            <el-tag size="small" effect="plain" type="warning">约 10 秒不可用</el-tag>
+            <el-tag size="small" effect="plain" type="warning"
+              >约 10 秒不可用</el-tag
+            >
           </div>
           <div class="action-row">
             <div class="action-desc">
@@ -164,7 +187,7 @@
               :loading="restarting"
               @click="restartServer"
             >
-              {{ restarting ? '重启中…' : '重启服务' }}
+              {{ restarting ? "重启中…" : "重启服务" }}
             </el-button>
           </div>
         </div>
@@ -179,7 +202,7 @@
                 {{ row.label }}
                 <HelpTip v-if="row.tip" :text="row.tip" />
               </span>
-              <span class="info-value mono">{{ row.value || '—' }}</span>
+              <span class="info-value mono">{{ row.value || "—" }}</span>
             </div>
           </div>
         </div>
@@ -189,7 +212,9 @@
         <div class="sec-bar">
           <p class="sec-sub">
             保存即生效，无需重启
-            <HelpTip text="参数保存在数据库中，保存后立即生效且重启后保留。未改过的项使用 application.yml 的值；「恢复默认」会删除库中的覆盖值、回落 yml。端口、路径、数据库连接等影响进程装配的配置不在此处，需改 yml 并重启。" />
+            <HelpTip
+              text="参数保存在数据库中，保存后立即生效且重启后保留。未改过的项使用 application.yml 的值；「恢复默认」会删除库中的覆盖值、回落 yml。端口、路径、数据库连接等影响进程装配的配置不在此处，需改 yml 并重启。"
+            />
           </p>
         </div>
 
@@ -208,7 +233,10 @@
               v-for="row in cfgRowsOf(g.key)"
               :key="row.key"
               class="cfg-row"
-              :class="{ 'is-overridden': row.overridden, 'is-dirty': isDirty(row) }"
+              :class="{
+                'is-overridden': row.overridden,
+                'is-dirty': isDirty(row)
+              }"
             >
               <div class="cfg-name">
                 <!--
@@ -223,10 +251,16 @@
                     <template #content>
                       <div class="cfg-tip">
                         <div v-if="row.description">{{ row.description }}</div>
-                        <div v-if="row.type === 'INT' || row.type === 'LONG'" class="cfg-tip-row">
-                          取值范围 {{ fmtNum(row.min) }} ~ {{ fmtNum(row.max) }} {{ cfgUnit(row.key) }}
+                        <div
+                          v-if="row.type === 'INT' || row.type === 'LONG'"
+                          class="cfg-tip-row"
+                        >
+                          取值范围 {{ fmtNum(row.min) }} ~
+                          {{ fmtNum(row.max) }} {{ cfgUnit(row.key) }}
                         </div>
-                        <div class="cfg-tip-row">默认值 {{ defaultText(row) }}{{ cfgUnit(row.key) }}</div>
+                        <div class="cfg-tip-row">
+                          默认值 {{ defaultText(row) }}{{ cfgUnit(row.key) }}
+                        </div>
                       </div>
                     </template>
                     <span class="cfg-label-text">{{ cfgLabel(row.key) }}</span>
@@ -253,7 +287,7 @@
                   active-text="开启"
                   inactive-text="关闭"
                   inline-prompt
-                  @change="(v) => toggleBool(row, v)"
+                  @change="v => toggleBool(row, v)"
                 />
                 <el-input
                   v-else
@@ -264,7 +298,9 @@
                   :show-password="isSecret(row.key)"
                   :placeholder="row.defaultValue || '留空表示不启用'"
                 >
-                  <template v-if="cfgUnit(row.key)" #append>{{ cfgUnit(row.key) }}</template>
+                  <template v-if="cfgUnit(row.key)" #append>{{
+                    cfgUnit(row.key)
+                  }}</template>
                 </el-input>
                 <div v-if="isInvalid(row)" class="cfg-error">
                   {{ outOfRangeMsg(row) }}
@@ -274,18 +310,34 @@
           </div>
         </div>
 
-        <p v-if="!cfgGroups.length && !cfgLoading" class="empty-hint">暂无可调整的运行时配置</p>
+        <p v-if="!cfgGroups.length && !cfgLoading" class="empty-hint">
+          暂无可调整的运行时配置
+        </p>
       </section>
 
       <section v-show="active === 'acl'" class="sec">
         <div class="sec-bar">
           <p class="sec-sub">
             按设备编码或 IP 限制注册来源
-            <HelpTip text="按来源决定谁可以注册。与「设备统一接入密码」是两道独立的闸门：密码回答「你是谁」，名单回答「这个来源许不许进」。检查发生在密码校验之前，所以黑名单里的设备即使密码正确也进不来 —— 这正是密码泄露后仍能拦住已知恶意来源的意义。保存后立即生效，无需重启；已注册的设备不受影响，要等下次注册才生效。" />
+            <HelpTip
+              text="按来源决定谁可以注册。与「设备统一接入密码」是两道独立的闸门：密码回答「你是谁」，名单回答「这个来源许不许进」。检查发生在密码校验之前，所以黑名单里的设备即使密码正确也进不来 —— 这正是密码泄露后仍能拦住已知恶意来源的意义。保存后立即生效，无需重启；已注册的设备不受影响，要等下次注册才生效。"
+            />
           </p>
           <div class="acl-head-actions">
-          <el-button text :icon="Refresh" :loading="aclLoading" @click="loadAcl">刷新</el-button>
-          <el-button type="primary" :icon="Plus" :disabled="!canAcl" @click="openAclDialog">添加规则</el-button>
+            <el-button
+              text
+              :icon="Refresh"
+              :loading="aclLoading"
+              @click="loadAcl"
+              >刷新</el-button
+            >
+            <el-button
+              type="primary"
+              :icon="Plus"
+              :disabled="!canAcl"
+              @click="openAclDialog"
+              >添加规则</el-button
+            >
           </div>
         </div>
 
@@ -335,9 +387,11 @@
           show-icon
           class="acl-alert"
           :title="`当前为白名单模式：仅 ${aclWhiteCount} 条规则内的来源可以注册`"
-          :description="aclBlackCount > 0
-            ? `同时有 ${aclBlackCount} 条黑名单规则，黑名单优先：即使命中了白名单，只要也命中黑名单仍会被拒绝。`
-            : '未命中白名单的来源一律拒绝。级联上级平台如需注册，也要加进白名单。'"
+          :description="
+            aclBlackCount > 0
+              ? `同时有 ${aclBlackCount} 条黑名单规则，黑名单优先：即使命中了白名单，只要也命中黑名单仍会被拒绝。`
+              : '未命中白名单的来源一律拒绝。级联上级平台如需注册，也要加进白名单。'
+          "
         />
 
         <div class="panel">
@@ -345,8 +399,12 @@
             <span class="panel-title">规则列表</span>
             <el-radio-group v-model="aclFilter" size="small" @change="loadAcl">
               <el-radio-button value="">全部</el-radio-button>
-              <el-radio-button value="BLACK">黑名单 {{ aclBlackCount }}</el-radio-button>
-              <el-radio-button value="WHITE">白名单 {{ aclWhiteCount }}</el-radio-button>
+              <el-radio-button value="BLACK"
+                >黑名单 {{ aclBlackCount }}</el-radio-button
+              >
+              <el-radio-button value="WHITE"
+                >白名单 {{ aclWhiteCount }}</el-radio-button
+              >
             </el-radio-group>
           </div>
 
@@ -363,29 +421,40 @@
                   effect="plain"
                   :type="row.listType === 'WHITE' ? 'success' : 'danger'"
                 >
-                  {{ row.listType === 'WHITE' ? '白名单' : '黑名单' }}
+                  {{ row.listType === "WHITE" ? "白名单" : "黑名单" }}
                 </el-tag>
               </template>
             </el-table-column>
             <el-table-column label="匹配方式" width="120">
-              <template #default="{ row }">{{ aclKindLabel(row.kind) }}</template>
+              <template #default="{ row }">{{
+                aclKindLabel(row.kind)
+              }}</template>
             </el-table-column>
             <el-table-column label="匹配值" min-width="220">
-              <template #default="{ row }"><span class="mono">{{ row.value }}</span></template>
+              <template #default="{ row }"
+                ><span class="mono">{{ row.value }}</span></template
+              >
             </el-table-column>
             <el-table-column label="备注" min-width="200">
               <template #default="{ row }">
-                <span class="acl-remark">{{ row.remark || '—' }}</span>
+                <span class="acl-remark">{{ row.remark || "—" }}</span>
               </template>
             </el-table-column>
             <el-table-column label="添加时间" width="170">
               <template #default="{ row }">
-                <span class="mono acl-time">{{ row.createTime || '—' }}</span>
+                <span class="mono acl-time">{{ row.createTime || "—" }}</span>
               </template>
             </el-table-column>
             <el-table-column label="操作" width="80" align="right">
               <template #default="{ row }">
-                <el-button link type="danger" size="small" :disabled="!canAcl" @click="removeAcl(row)">删除</el-button>
+                <el-button
+                  link
+                  type="danger"
+                  size="small"
+                  :disabled="!canAcl"
+                  @click="removeAcl(row)"
+                  >删除</el-button
+                >
               </template>
             </el-table-column>
           </el-table>
@@ -396,9 +465,13 @@
         <div class="sec-bar">
           <p class="sec-sub">
             证书安装、续期与国密 35114 就绪度
-            <HelpTip text="TLS 在 nginx 终结：本平台的标准部署是 nginx(公网) 反代 java(内网)，录像由 nginx 直读磁盘。因此这里做的是「校验证书 → 落盘 → 生成 nginx 配置片段 → nginx -t 语法校验 → reload」，校验不通过时不会 reload，站点保持原状。私钥只会单向写入，任何接口都不会读回。" />
+            <HelpTip
+              text="TLS 在 nginx 终结：本平台的标准部署是 nginx(公网) 反代 java(内网)，录像由 nginx 直读磁盘。因此这里做的是「校验证书 → 落盘 → 生成 nginx 配置片段 → nginx -t 语法校验 → reload」，校验不通过时不会 reload，站点保持原状。私钥只会单向写入，任何接口都不会读回。"
+            />
           </p>
-          <el-button text :icon="Refresh" :loading="tlsLoading" @click="loadTls">刷新</el-button>
+          <el-button text :icon="Refresh" :loading="tlsLoading" @click="loadTls"
+            >刷新</el-button
+          >
         </div>
 
         <div class="panel">
@@ -409,7 +482,11 @@
               effect="plain"
               :type="tlsStatus.configured ? 'success' : 'info'"
             >
-              {{ tlsStatus.configured ? `HTTPS 已启用 · ${tlsStatus.port}` : '仅 HTTP' }}
+              {{
+                tlsStatus.configured
+                  ? `HTTPS 已启用 · ${tlsStatus.port}`
+                  : "仅 HTTP"
+              }}
             </el-tag>
           </div>
 
@@ -417,7 +494,7 @@
             <div class="info-row">
               <span class="info-label">状态</span>
               <span class="info-value">
-                {{ tlsStatus.message || '—' }}
+                {{ tlsStatus.message || "—" }}
               </span>
             </div>
             <div class="info-row">
@@ -446,9 +523,21 @@
                 <el-tag
                   size="small"
                   effect="plain"
-                  :type="tlsProbe.reachable === null ? 'info' : (tlsProbe.reachable ? 'success' : 'danger')"
+                  :type="
+                    tlsProbe.reachable === null
+                      ? 'info'
+                      : tlsProbe.reachable
+                        ? 'success'
+                        : 'danger'
+                  "
                 >
-                  {{ tlsProbe.reachable === null ? '无法判断' : (tlsProbe.reachable ? '可访问' : '不可访问') }}
+                  {{
+                    tlsProbe.reachable === null
+                      ? "无法判断"
+                      : tlsProbe.reachable
+                        ? "可访问"
+                        : "不可访问"
+                  }}
                 </el-tag>
                 <el-tag
                   size="small"
@@ -456,7 +545,7 @@
                   :type="tlsProbe.listening ? 'success' : 'danger'"
                   class="tls-tag"
                 >
-                  {{ tlsProbe.listening ? '本机已监听' : '本机未监听' }}
+                  {{ tlsProbe.listening ? "本机已监听" : "本机未监听" }}
                 </el-tag>
                 <div class="tls-probe-hint">{{ tlsProbe.hint }}</div>
               </span>
@@ -465,52 +554,71 @@
               <div class="info-row">
                 <span class="info-label">适用域名</span>
                 <span class="info-value mono">
-                  {{ (tlsStatus.domainNames || []).join(', ') || '（证书未包含域名）' }}
+                  {{
+                    (tlsStatus.domainNames || []).join(", ") ||
+                    "（证书未包含域名）"
+                  }}
                 </span>
               </div>
               <div class="info-row">
                 <span class="info-label">颁发者</span>
-                <span class="info-value mono info-value--break">{{ tlsStatus.issuer }}</span>
+                <span class="info-value mono info-value--break">{{
+                  tlsStatus.issuer
+                }}</span>
               </div>
               <div class="info-row">
                 <span class="info-label">有效期至</span>
                 <span class="info-value">
-                  <span class="mono">{{ (tlsStatus.notAfter || '').slice(0, 19).replace('T', ' ') }}</span>
+                  <span class="mono">{{
+                    (tlsStatus.notAfter || "").slice(0, 19).replace("T", " ")
+                  }}</span>
                   <el-tag
                     v-if="tlsStatus.expired"
                     size="small"
                     effect="plain"
                     type="danger"
                     class="tls-tag"
-                  >已过期</el-tag>
+                    >已过期</el-tag
+                  >
                   <el-tag
                     v-else-if="(tlsStatus.daysRemaining ?? 99) <= 30"
                     size="small"
                     effect="plain"
                     type="warning"
                     class="tls-tag"
-                  >剩余 {{ tlsStatus.daysRemaining }} 天，请续期</el-tag>
+                    >剩余 {{ tlsStatus.daysRemaining }} 天，请续期</el-tag
+                  >
                   <el-tag
                     v-else
                     size="small"
                     effect="plain"
                     type="success"
                     class="tls-tag"
-                  >剩余 {{ tlsStatus.daysRemaining }} 天</el-tag>
+                    >剩余 {{ tlsStatus.daysRemaining }} 天</el-tag
+                  >
                 </span>
               </div>
               <div class="info-row">
                 <span class="info-label">算法</span>
                 <span class="info-value mono">
-                  {{ tlsStatus.signatureAlgorithm }} / {{ tlsStatus.keyAlgorithm }}
-                  <el-tag v-if="tlsStatus.selfSigned" size="small" effect="plain" type="warning" class="tls-tag">
+                  {{ tlsStatus.signatureAlgorithm }} /
+                  {{ tlsStatus.keyAlgorithm }}
+                  <el-tag
+                    v-if="tlsStatus.selfSigned"
+                    size="small"
+                    effect="plain"
+                    type="warning"
+                    class="tls-tag"
+                  >
                     自签名
                   </el-tag>
                 </span>
               </div>
               <div class="info-row">
                 <span class="info-label">存放目录</span>
-                <span class="info-value mono info-value--break">{{ tlsStatus.certDir }}</span>
+                <span class="info-value mono info-value--break">{{
+                  tlsStatus.certDir
+                }}</span>
               </div>
             </template>
           </div>
@@ -525,7 +633,13 @@
             <div class="tls-field">
               <div class="tls-field-head">
                 <span class="cfg-label">证书（PEM）</span>
-                <el-button link type="primary" size="small" @click="pickFile('cert')">选择文件</el-button>
+                <el-button
+                  link
+                  type="primary"
+                  size="small"
+                  @click="pickFile('cert')"
+                  >选择文件</el-button
+                >
               </div>
               <el-input
                 v-model="tlsForm.cert"
@@ -538,7 +652,13 @@
             <div class="tls-field">
               <div class="tls-field-head">
                 <span class="cfg-label">私钥（PEM）</span>
-                <el-button link type="primary" size="small" @click="pickFile('key')">选择文件</el-button>
+                <el-button
+                  link
+                  type="primary"
+                  size="small"
+                  @click="pickFile('key')"
+                  >选择文件</el-button
+                >
               </div>
               <el-input
                 v-model="tlsForm.key"
@@ -553,7 +673,9 @@
               <el-button
                 type="primary"
                 :loading="tlsInstalling"
-                :disabled="!canTls || !tlsForm.cert.trim() || !tlsForm.key.trim()"
+                :disabled="
+                  !canTls || !tlsForm.cert.trim() || !tlsForm.key.trim()
+                "
                 @click="installCert"
               >
                 校验并启用
@@ -575,9 +697,7 @@
               >
                 停用 HTTPS
               </el-button>
-              <span class="form-hint">
-                校验失败不会 reload，站点保持原状
-              </span>
+              <span class="form-hint"> 校验失败不会 reload，站点保持原状 </span>
             </div>
 
             <!-- 国内云服务器常因备案用不了 443，需明确告诉运维端口在哪改 -->
@@ -610,7 +730,7 @@
               effect="plain"
               :type="gm.ready ? 'success' : 'warning'"
             >
-              {{ gm.ready ? '具备条件' : '尚缺条件' }}
+              {{ gm.ready ? "具备条件" : "尚缺条件" }}
             </el-tag>
           </div>
 
@@ -618,14 +738,22 @@
             <div class="info-row">
               <span class="info-label">JDK 国密算法</span>
               <span class="info-value mono">
-                {{ (gm.jdkSmAlgorithms || []).length ? gm.jdkSmAlgorithms.join(', ') : '未提供（JDK 标准版不含 SM 系列）' }}
+                {{
+                  (gm.jdkSmAlgorithms || []).length
+                    ? gm.jdkSmAlgorithms.join(", ")
+                    : "未提供（JDK 标准版不含 SM 系列）"
+                }}
               </span>
             </div>
             <div class="info-row">
               <span class="info-label">BouncyCastle</span>
               <span class="info-value">
-                <el-tag size="small" effect="plain" :type="gm.bouncyCastlePresent ? 'success' : 'danger'">
-                  {{ gm.bouncyCastlePresent ? '已引入' : '未引入' }}
+                <el-tag
+                  size="small"
+                  effect="plain"
+                  :type="gm.bouncyCastlePresent ? 'success' : 'danger'"
+                >
+                  {{ gm.bouncyCastlePresent ? "已引入" : "未引入" }}
                 </el-tag>
                 <span class="tls-note">SM2/SM3/SM4 的 Java 实现依赖</span>
               </span>
@@ -634,8 +762,13 @@
               <span class="info-label">OpenSSL</span>
               <span class="info-value mono">
                 {{ gm.opensslVersion }}
-                <el-tag size="small" effect="plain" :type="gm.opensslSupportsSm2 ? 'success' : 'danger'" class="tls-tag">
-                  {{ gm.opensslSupportsSm2 ? '支持 SM2' : '不支持 SM2 曲线' }}
+                <el-tag
+                  size="small"
+                  effect="plain"
+                  :type="gm.opensslSupportsSm2 ? 'success' : 'danger'"
+                  class="tls-tag"
+                >
+                  {{ gm.opensslSupportsSm2 ? "支持 SM2" : "不支持 SM2 曲线" }}
                 </el-tag>
               </span>
             </div>
@@ -643,16 +776,27 @@
               <span class="info-label">nginx</span>
               <span class="info-value mono">
                 {{ gm.nginxVersion }}
-                <el-tag size="small" effect="plain" :type="gm.nginxSupportsGmTls ? 'success' : 'danger'" class="tls-tag">
-                  {{ gm.nginxSupportsGmTls ? '支持国密套件' : '不支持国密套件' }}
+                <el-tag
+                  size="small"
+                  effect="plain"
+                  :type="gm.nginxSupportsGmTls ? 'success' : 'danger'"
+                  class="tls-tag"
+                >
+                  {{
+                    gm.nginxSupportsGmTls ? "支持国密套件" : "不支持国密套件"
+                  }}
                 </el-tag>
               </span>
             </div>
             <div class="info-row">
               <span class="info-label">设备证书 CA</span>
               <span class="info-value">
-                <el-tag size="small" effect="plain" :type="gm.caConfigured ? 'success' : 'danger'">
-                  {{ gm.caConfigured ? '已配置' : '未配置' }}
+                <el-tag
+                  size="small"
+                  effect="plain"
+                  :type="gm.caConfigured ? 'success' : 'danger'"
+                >
+                  {{ gm.caConfigured ? "已配置" : "未配置" }}
                 </el-tag>
               </span>
             </div>
@@ -680,7 +824,9 @@
         <div class="sec-bar">
           <p class="sec-sub">
             云端录像归档到 S3 兼容存储
-            <HelpTip text="采用 S3 兼容协议（AWS SDK v2），一套配置覆盖阿里云 OSS、腾讯云 COS、MinIO、七牛 Kodo、AWS S3。需在 application.yml 配好 gb28181.oss.* 并重启；未启用时录像保存在本机磁盘。上传在数据库事务提交后异步触发，失败只记日志并把状态置为「上传失败」，本地文件保留。" />
+            <HelpTip
+              text="采用 S3 兼容协议（AWS SDK v2），一套配置覆盖阿里云 OSS、腾讯云 COS、MinIO、七牛 Kodo、AWS S3。需在 application.yml 配好 gb28181.oss.* 并重启；未启用时录像保存在本机磁盘。上传在数据库事务提交后异步触发，失败只记日志并把状态置为「上传失败」，本地文件保留。"
+            />
           </p>
           <el-tag size="small" effect="plain" type="info">S3 兼容</el-tag>
         </div>
@@ -692,7 +838,9 @@
           <el-table :data="ossRows" size="small" class="oss-table">
             <el-table-column prop="name" label="服务商" width="140" />
             <el-table-column label="endpoint" min-width="280">
-              <template #default="{ row }"><span class="mono">{{ row.endpoint }}</span></template>
+              <template #default="{ row }"
+                ><span class="mono">{{ row.endpoint }}</span></template
+              >
             </el-table-column>
             <el-table-column label="关键参数" min-width="190">
               <template #default="{ row }">
@@ -721,7 +869,6 @@
           </div>
         </div>
       </section>
-
     </div>
 
     <el-dialog
@@ -735,7 +882,9 @@
         <el-form-item label="名单类型">
           <el-radio-group v-model="aclForm.listType">
             <el-radio-button value="BLACK">黑名单（拒绝命中）</el-radio-button>
-            <el-radio-button value="WHITE">白名单（只放行命中）</el-radio-button>
+            <el-radio-button value="WHITE"
+              >白名单（只放行命中）</el-radio-button
+            >
           </el-radio-group>
         </el-form-item>
 
@@ -779,17 +928,19 @@
 
       <template #footer>
         <el-button @click="aclDialog = false">取消</el-button>
-        <el-button type="primary" :loading="aclSaving" @click="submitAcl">保存并生效</el-button>
+        <el-button type="primary" :loading="aclSaving" @click="submitAcl"
+          >保存并生效</el-button
+        >
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { computed, markRaw, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import { confirmAction } from '@biz/utils/confirm'
+import { computed, markRaw, onMounted, reactive, ref } from "vue";
+import { useRouter } from "vue-router";
+import { ElMessage } from "element-plus";
+import { confirmAction } from "@biz/utils/confirm";
 import {
   Cloudy,
   CopyDocument,
@@ -800,23 +951,23 @@ import {
   Refresh,
   RefreshRight,
   Setting
-} from '@element-plus/icons-vue'
-import { aclApi, configApi, systemApi, tlsApi, webrtcApi } from '@biz/api'
-import { useAuthStore } from '@biz/stores/auth'
-import HelpTip from '@biz/components/HelpTip.vue'
+} from "@element-plus/icons-vue";
+import { aclApi, configApi, systemApi, tlsApi, webrtcApi } from "@biz/api";
+import { useAuthStore } from "@biz/stores/auth";
+import HelpTip from "@biz/components/HelpTip.vue";
 
-const auth = useAuthStore()
-const router = useRouter()
+const auth = useAuthStore();
+const router = useRouter();
 
 /**
  * 改配置 / 装证书 / 重启服务都需要 system:write；system:read 只够看概览。
  * 两个权限点刻意分开：排障时常需「让人看得见状态但动不了」。
  */
-const canWrite = computed(() => auth.can('system:write'))
-const canConfig = computed(() => auth.can('system:config'))
-const canAcl = computed(() => auth.can('system:acl'))
-const canTls = computed(() => auth.can('system:tls'))
-const canRestart = computed(() => auth.can('system:restart'))
+const canWrite = computed(() => auth.can("system:write"));
+const canConfig = computed(() => auth.can("system:config"));
+const canAcl = computed(() => auth.can("system:acl"));
+const canTls = computed(() => auth.can("system:tls"));
+const canRestart = computed(() => auth.can("system:restart"));
 
 /* ==================== 分区导航 ==================== */
 
@@ -833,116 +984,159 @@ const canRestart = computed(() => auth.can('system:restart'))
  * 入口在右上角头像下拉里。
  */
 const SECTIONS = [
-  { key: 'overview', label: '运行概览' },
-  { key: 'service', label: '服务运维' },
-  { key: 'config', label: '运行时配置' },
-  { key: 'acl', label: '接入控制' },
-  { key: 'tls', label: 'HTTPS 与国密' },
-  { key: 'storage', label: '对象存储' }
-]
+  { key: "overview", label: "运行概览" },
+  { key: "service", label: "服务运维" },
+  { key: "config", label: "运行时配置" },
+  { key: "acl", label: "接入控制" },
+  { key: "tls", label: "HTTPS 与国密" },
+  { key: "storage", label: "对象存储" }
+];
 
-const active = ref('overview')
+const active = ref("overview");
 
-const restarting = ref(false)
-const loadingServer = ref(false)
-const server = computed(() => auth.serverInfo || {})
-const mediaIp = ref('')
+const restarting = ref(false);
+const loadingServer = ref(false);
+const server = computed(() => auth.serverInfo || {});
+const mediaIp = ref("");
 
 const basicRows = computed(() => {
-  const info = server.value
+  const info = server.value;
   return [
     {
-      label: '服务名称',
+      label: "服务名称",
       value: info.server,
-      tip: '平台对外声明的服务标识，出现在接口响应与日志中。'
+      tip: "平台对外声明的服务标识，出现在接口响应与日志中。"
     },
     {
-      label: '平台编码',
+      label: "平台编码",
       value: info.platformId,
       copy: true,
-      tip: 'GB/T 28181 平台 20 位编码。设备的 SIP 域、级联上级寻址本平台，都以它为准。'
+      tip: "GB/T 28181 平台 20 位编码。设备的 SIP 域、级联上级寻址本平台，都以它为准。"
     },
     {
-      label: '接口版本',
+      label: "接口版本",
       value: info.interfaceVersion,
-      tip: 'REST 接口版本号，与本页字段的对应关系一致。'
+      tip: "REST 接口版本号，与本页字段的对应关系一致。"
     },
     {
-      label: '启动时间',
+      label: "启动时间",
       value: info.startUpTime,
-      tip: '本次进程启动的时刻。'
+      tip: "本次进程启动的时刻。"
     }
-  ]
-})
+  ];
+});
 
 const mediaRows = computed(() => {
-  const info = server.value
+  const info = server.value;
   return [
     {
-      label: '信令地址',
+      label: "信令地址",
       value: info.sip,
-      tip: 'SIP 监听地址与端口。设备需能访问该地址才能注册。'
+      tip: "SIP 监听地址与端口。设备需能访问该地址才能注册。"
     },
     {
-      label: '媒体地址',
+      label: "媒体地址",
       value: mediaIp.value,
-      tip: 'SDP 中下发给设备的收流地址，必须是设备可达的地址（不能是 127.0.0.1）。多网卡/NAT 环境需在配置中显式指定。'
+      tip: "SDP 中下发给设备的收流地址，必须是设备可达的地址（不能是 127.0.0.1）。多网卡/NAT 环境需在配置中显式指定。"
     },
     {
-      label: 'FLV / HLS',
+      label: "FLV / HLS",
       value: info.mediaHttp,
-      tip: 'HTTP-FLV / ws-flv / HLS 出流端口，即浏览器拉流端口。'
+      tip: "HTTP-FLV / ws-flv / HLS 出流端口，即浏览器拉流端口。"
     },
     {
-      label: 'WebRTC',
+      label: "WebRTC",
       value: info.mediaWebRtc,
-      tip: 'WebRTC 出流端口。NAT 环境需指定对外通告 IP，否则 ICE 候选不可达，表现为协商成功但画面 0×0。'
+      tip: "WebRTC 出流端口。NAT 环境需指定对外通告 IP，否则 ICE 候选不可达，表现为协商成功但画面 0×0。"
     },
     {
-      label: 'RTSP',
+      label: "RTSP",
       value: info.mediaRtsp,
-      tip: '供 VLC / ffplay 等第三方播放器拉流的端口。'
+      tip: "供 VLC / ffplay 等第三方播放器拉流的端口。"
     },
     {
-      label: 'RTMP',
+      label: "RTMP",
       value: info.mediaRtmp,
-      tip: '供第三方推流/拉流的 RTMP 端口。'
+      tip: "供第三方推流/拉流的 RTMP 端口。"
     }
-  ]
-})
+  ];
+});
 
 const apiRows = computed(() => {
-  const info = server.value
+  const info = server.value;
   return [
-    { label: '服务名称', value: info.server },
-    { label: '接口版本', value: info.interfaceVersion },
+    { label: "服务名称", value: info.server },
+    { label: "接口版本", value: info.interfaceVersion },
     {
-      label: '平台编码',
+      label: "平台编码",
       value: info.platformId,
-      tip: '设备注册时的 SIP 域；级联上级也用该编码寻址本平台。'
+      tip: "设备注册时的 SIP 域；级联上级也用该编码寻址本平台。"
     },
-    { label: '启动时间', value: info.startUpTime }
-  ]
-})
+    { label: "启动时间", value: info.startUpTime }
+  ];
+});
 
 const ossRows = [
-  { name: '阿里云 OSS', endpoint: 'https://oss-cn-hangzhou.aliyuncs.com', note: 'region=cn-hangzhou', noteKey: 'region' },
-  { name: '腾讯云 COS', endpoint: 'https://cos.ap-guangzhou.myqcloud.com', note: 'region=ap-guangzhou', noteKey: 'region' },
-  { name: 'MinIO', endpoint: 'http://192.168.1.10:9000', note: 'path-style=true（必须）', noteKey: 'path-style' },
-  { name: '七牛云 Kodo', endpoint: 'https://s3-cn-east-1.qiniucs.com', note: 'region=cn-east-1', noteKey: 'region' },
-  { name: 'AWS S3', endpoint: '（留空自动推导）', note: 'region=us-east-1', noteKey: 'region' }
-]
+  {
+    name: "阿里云 OSS",
+    endpoint: "https://oss-cn-hangzhou.aliyuncs.com",
+    note: "region=cn-hangzhou",
+    noteKey: "region"
+  },
+  {
+    name: "腾讯云 COS",
+    endpoint: "https://cos.ap-guangzhou.myqcloud.com",
+    note: "region=ap-guangzhou",
+    noteKey: "region"
+  },
+  {
+    name: "MinIO",
+    endpoint: "http://192.168.1.10:9000",
+    note: "path-style=true（必须）",
+    noteKey: "path-style"
+  },
+  {
+    name: "七牛云 Kodo",
+    endpoint: "https://s3-cn-east-1.qiniucs.com",
+    note: "region=cn-east-1",
+    noteKey: "region"
+  },
+  {
+    name: "AWS S3",
+    endpoint: "（留空自动推导）",
+    note: "region=us-east-1",
+    noteKey: "region"
+  }
+];
 
 const ossParams = [
-  { key: 'gb28181.oss.enabled', desc: '是否启用，默认 false（录像存本地磁盘）' },
-  { key: 'gb28181.oss.endpoint', desc: '服务地址，带 http(s):// 前缀；AWS S3 可留空自动推导' },
-  { key: 'gb28181.oss.access-key / secret-key', desc: '访问密钥' },
-  { key: 'gb28181.oss.bucket', desc: '存储桶名称' },
-  { key: 'gb28181.oss.prefix', desc: '对象键前缀，默认 record，最终键为 <prefix>/<通道编码>/<文件名>' },
-  { key: 'gb28181.oss.path-style', desc: 'MinIO / Ceph 等自建存储必须设为 true' },
-  { key: 'gb28181.oss.public-read', desc: 'false 生成签名 URL；true 使用永久外链（需桶已开公共读）' },
-  { key: 'gb28181.oss.delete-local-after-upload', desc: '上传成功后是否删除本地文件，默认 false（保留便于回放兜底）' }
-]
+  {
+    key: "gb28181.oss.enabled",
+    desc: "是否启用，默认 false（录像存本地磁盘）"
+  },
+  {
+    key: "gb28181.oss.endpoint",
+    desc: "服务地址，带 http(s):// 前缀；AWS S3 可留空自动推导"
+  },
+  { key: "gb28181.oss.access-key / secret-key", desc: "访问密钥" },
+  { key: "gb28181.oss.bucket", desc: "存储桶名称" },
+  {
+    key: "gb28181.oss.prefix",
+    desc: "对象键前缀，默认 record，最终键为 <prefix>/<通道编码>/<文件名>"
+  },
+  {
+    key: "gb28181.oss.path-style",
+    desc: "MinIO / Ceph 等自建存储必须设为 true"
+  },
+  {
+    key: "gb28181.oss.public-read",
+    desc: "false 生成签名 URL；true 使用永久外链（需桶已开公共读）"
+  },
+  {
+    key: "gb28181.oss.delete-local-after-upload",
+    desc: "上传成功后是否删除本地文件，默认 false（保留便于回放兜底）"
+  }
+];
 
 /**
  * 服务商对照表里「关键参数」的 hover 说明。
@@ -951,47 +1145,47 @@ const ossParams = [
  * @returns {string} 说明；无对应说明时返回空串（tooltip 自动禁用）
  */
 function ossParamDesc(key) {
-  if (key === 'region') {
-    return '地域标识，必须与存储桶所在地域一致，否则请求会被拒绝或跨域失败。'
+  if (key === "region") {
+    return "地域标识，必须与存储桶所在地域一致，否则请求会被拒绝或跨域失败。";
   }
-  if (key === 'path-style') {
-    return '自建存储（MinIO / Ceph）必须开启：用 path 形式而非子域名形式寻址，否则访问路径会拼错，表现为「文件上传成功但打不开」。'
+  if (key === "path-style") {
+    return "自建存储（MinIO / Ceph）必须开启：用 path 形式而非子域名形式寻址，否则访问路径会拼错，表现为「文件上传成功但打不开」。";
   }
-  return ''
+  return "";
 }
 
 async function copy(text) {
   try {
-    await navigator.clipboard.writeText(text)
-    ElMessage.success('已复制')
+    await navigator.clipboard.writeText(text);
+    ElMessage.success("已复制");
   } catch (e) {
-    ElMessage.warning('复制失败，请手动选择')
+    ElMessage.warning("复制失败，请手动选择");
   }
 }
 
 async function loadServer() {
-  loadingServer.value = true
+  loadingServer.value = true;
   try {
-    await auth.loadServerInfo()
+    await auth.loadServerInfo();
     // 媒体地址取自 WebRTC 配置（后端按设备可达地址拼装）
     try {
-      const cfg = await webrtcApi.config()
-      mediaIp.value = cfg?.mediaIp || ''
+      const cfg = await webrtcApi.config();
+      mediaIp.value = cfg?.mediaIp || "";
     } catch (e) {
       // 拿不到就不显示，不影响其余信息
     }
   } catch (e) {
-    ElMessage.error(e.message || '加载失败')
+    ElMessage.error(e.message || "加载失败");
   } finally {
-    loadingServer.value = false
+    loadingServer.value = false;
   }
 }
 
-const cfgLoading = ref(false)
-const cfgSaving = ref('')
-const cfgItems = ref([])
+const cfgLoading = ref(false);
+const cfgSaving = ref("");
+const cfgItems = ref([]);
 /** 编辑中的草稿（key → 值），与 cfgItems 分离，避免未保存就被刷新覆盖。 */
-const cfgDraft = reactive({})
+const cfgDraft = reactive({});
 
 /**
  * 分组顺序固定而非按后端返回顺序，否则后端加一个配置项分组顺序就会跳变。
@@ -1001,22 +1195,22 @@ const cfgDraft = reactive({})
  * 由后端 {@code ConfigKeys.Def.ui()=false} 挡住，不会出现在这里。
  */
 const CFG_GROUPS = [
-  { key: 'access', label: '接入与安全' },
-  { key: 'storage', label: '录像与存储' },
-  { key: 'retention', label: '数据保留' }
-]
+  { key: "access", label: "接入与安全" },
+  { key: "storage", label: "录像与存储" },
+  { key: "retention", label: "数据保留" }
+];
 
 const cfgGroups = computed(() => {
-  const present = new Set(cfgItems.value.map((i) => i.group))
-  const known = CFG_GROUPS.filter((g) => present.has(g.key))
+  const present = new Set(cfgItems.value.map(i => i.group));
+  const known = CFG_GROUPS.filter(g => present.has(g.key));
   const extra = [...present]
-    .filter((k) => !CFG_GROUPS.some((g) => g.key === k))
-    .map((k) => ({ key: k, label: k }))
-  return [...known, ...extra]
-})
+    .filter(k => !CFG_GROUPS.some(g => g.key === k))
+    .map(k => ({ key: k, label: k }));
+  return [...known, ...extra];
+});
 
 function cfgRowsOf(group) {
-  return cfgItems.value.filter((i) => i.group === group)
+  return cfgItems.value.filter(i => i.group === group);
 }
 
 /**
@@ -1028,33 +1222,35 @@ function cfgRowsOf(group) {
  * 反过来（保留一堆隐藏项的中文名）只会积累死数据。
  */
 const CFG_LABELS = {
-  'sip.password': '设备统一接入密码',
-  'device.offline-seconds': '设备离线判定阈值',
-  'record.retain-days': '录像保留天数',
-  'record.disk-max-used-percent': '磁盘使用率上限',
-  'record.keep-min-days': '磁盘告急时最少保留',
-  'alarm.retain-days': '报警记录保留天数',
-  'log.oplog-retain-days': '操作日志保留天数'
-}
+  "sip.password": "设备统一接入密码",
+  "device.offline-seconds": "设备离线判定阈值",
+  "record.retain-days": "录像保留天数",
+  "record.disk-max-used-percent": "磁盘使用率上限",
+  "record.keep-min-days": "磁盘告急时最少保留",
+  "alarm.retain-days": "报警记录保留天数",
+  "log.oplog-retain-days": "操作日志保留天数"
+};
 
 function cfgLabel(key) {
-  return CFG_LABELS[key] || key
+  return CFG_LABELS[key] || key;
 }
 
 /**
  * 输入框右侧的单位后缀。只按 key 后缀映射，其余留空 —— 乱标单位比不标更易误导。
  */
 function cfgUnit(key) {
-  if (key.endsWith('-ms')) return '毫秒'
-  if (key.endsWith('-days')) return '天'
+  if (key.endsWith("-ms")) return "毫秒";
+  if (key.endsWith("-days")) return "天";
   // 同时匹配 -seconds（复数）与 -second（单数）：record.max-second 是后者
-  if (key.endsWith('-seconds') || key.endsWith('-second')) return '秒'
-  if (key.endsWith('-percent')) return '%'
-  return ''
+  if (key.endsWith("-seconds") || key.endsWith("-second")) return "秒";
+  if (key.endsWith("-percent")) return "%";
+  return "";
 }
 
 function isDirty(row) {
-  return String(cfgDraft[row.key] ?? '').trim() !== String(row.value ?? '').trim()
+  return (
+    String(cfgDraft[row.key] ?? "").trim() !== String(row.value ?? "").trim()
+  );
 }
 
 /**
@@ -1064,16 +1260,18 @@ function isDirty(row) {
  * 原先是按 {@code row.overridden}（是否覆盖过 yml）计数，那是「已自定义项数」而非
  * 「待保存项数」，用户改完值看到数字没变，会以为没生效。
  */
-const cfgDirtyRows = computed(() => cfgItems.value.filter((r) => isDirty(r)))
-const cfgDirtyKeys = computed(() => cfgDirtyRows.value.map((r) => r.key))
-const cfgHasInvalid = computed(() => cfgDirtyRows.value.some((r) => isInvalid(r)))
+const cfgDirtyRows = computed(() => cfgItems.value.filter(r => isDirty(r)));
+const cfgDirtyKeys = computed(() => cfgDirtyRows.value.map(r => r.key));
+const cfgHasInvalid = computed(() =>
+  cfgDirtyRows.value.some(r => isInvalid(r))
+);
 
-const cfgSavingAll = ref(false)
+const cfgSavingAll = ref(false);
 
 /** 放弃全部未保存改动：草稿回填当前生效值。 */
 function discardCfgDrafts() {
   for (const item of cfgItems.value) {
-    cfgDraft[item.key] = item.value
+    cfgDraft[item.key] = item.value;
   }
 }
 
@@ -1085,49 +1283,53 @@ function discardCfgDrafts() {
  * 界面却提示「保存失败」，用户不知道到底存进去了哪些。
  */
 async function saveAllConfig() {
-  const keys = cfgDirtyKeys.value
-  if (!keys.length) return
-  const bad = cfgDirtyRows.value.filter((r) => isInvalid(r))
+  const keys = cfgDirtyKeys.value;
+  if (!keys.length) return;
+  const bad = cfgDirtyRows.value.filter(r => isInvalid(r));
   if (bad.length) {
-    ElMessage.warning(`${cfgLabel(bad[0].key)}：${outOfRangeMsg(bad[0])}`)
-    return
+    ElMessage.warning(`${cfgLabel(bad[0].key)}：${outOfRangeMsg(bad[0])}`);
+    return;
   }
   const empty = cfgDirtyRows.value.filter(
-    (r) => !String(cfgDraft[r.key] ?? '').trim() && r.type !== 'STRING'
-  )
+    r => !String(cfgDraft[r.key] ?? "").trim() && r.type !== "STRING"
+  );
   if (empty.length) {
-    ElMessage.warning(`${cfgLabel(empty[0].key)} 不能为空`)
-    return
+    ElMessage.warning(`${cfgLabel(empty[0].key)} 不能为空`);
+    return;
   }
 
   /** key → 值；只提交真正改动过的项，未改的不碰（它们本就是 yml 兜底值）。 */
-  const payload = {}
+  const payload = {};
   for (const key of keys) {
-    payload[key] = String(cfgDraft[key] ?? '').trim()
+    payload[key] = String(cfgDraft[key] ?? "").trim();
   }
 
-  cfgSavingAll.value = true
+  cfgSavingAll.value = true;
   try {
-    const applied = await configApi.saveBatch(payload)
+    const applied = await configApi.saveBatch(payload);
     /*
      * 用服务端返回值回填：后端会规范化值（布尔统一 true/false、
      * 数值去掉前导零），不回填会出现「界面写 abc、实际生效 true」。
      */
-    if (applied && typeof applied === 'object') {
+    if (applied && typeof applied === "object") {
       for (const [key, value] of Object.entries(applied)) {
-        const idx = cfgItems.value.findIndex((i) => i.key === key)
+        const idx = cfgItems.value.findIndex(i => i.key === key);
         if (idx >= 0) {
-          cfgItems.value[idx] = { ...cfgItems.value[idx], value, overridden: true }
+          cfgItems.value[idx] = {
+            ...cfgItems.value[idx],
+            value,
+            overridden: true
+          };
         }
-        cfgDraft[key] = value
+        cfgDraft[key] = value;
       }
     }
-    ElMessage.success(`${keys.length} 项配置已生效`)
+    ElMessage.success(`${keys.length} 项配置已生效`);
   } catch (e) {
     // 后端会带出具体是哪一项非法
-    ElMessage.error(e.message || '保存失败')
+    ElMessage.error(e.message || "保存失败");
   } finally {
-    cfgSavingAll.value = false
+    cfgSavingAll.value = false;
   }
 }
 
@@ -1136,20 +1338,22 @@ async function saveAllConfig() {
  * 1/0/on/off，统一在这里兜住。
  */
 function isOn(row) {
-  const v = String(row.value ?? '').trim().toLowerCase()
-  return v === 'true' || v === '1' || v === 'on'
+  const v = String(row.value ?? "")
+    .trim()
+    .toLowerCase();
+  return v === "true" || v === "1" || v === "on";
 }
 
 function isSecret(key) {
-  return key === 'sip.password'
+  return key === "sip.password";
 }
 
 /**
  * 切换布尔项并立即保存：开关型配置拨动就是意图，没有「改完再点保存」的必要。
  */
 async function toggleBool(row, on) {
-  cfgDraft[row.key] = on ? 'true' : 'false'
-  await saveConfig(row)
+  cfgDraft[row.key] = on ? "true" : "false";
+  await saveConfig(row);
 }
 
 /**
@@ -1158,16 +1362,16 @@ async function toggleBool(row, on) {
  */
 function isInvalid(row) {
   // 只有数值类型才谈得上越界；STRING/BOOLEAN 不参与，否则密码会被 Number() 判成 NaN 而误标红
-  if (row.type !== 'INT' && row.type !== 'LONG') return false
-  const raw = String(cfgDraft[row.key] ?? '').trim()
+  if (row.type !== "INT" && row.type !== "LONG") return false;
+  const raw = String(cfgDraft[row.key] ?? "").trim();
   // 空值不算「越界」，由保存时的「不能为空」提示处理
-  if (!raw) return false
-  const n = Number(raw)
-  if (!Number.isFinite(n)) return true
-  if (!Number.isInteger(n)) return true
-  if (row.min != null && n < row.min) return true
-  if (row.max != null && n > row.max) return true
-  return false
+  if (!raw) return false;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return true;
+  if (!Number.isInteger(n)) return true;
+  if (row.min != null && n < row.min) return true;
+  if (row.max != null && n > row.max) return true;
+  return false;
 }
 
 /**
@@ -1177,22 +1381,22 @@ function isInvalid(row) {
  * @returns {string}
  */
 function outOfRangeMsg(row) {
-  const raw = String(cfgDraft[row.key] ?? '').trim()
-  const n = Number(raw)
-  const unit = cfgUnit(row.key)
+  const raw = String(cfgDraft[row.key] ?? "").trim();
+  const n = Number(raw);
+  const unit = cfgUnit(row.key);
   if (!Number.isFinite(n)) {
-    return '请填数字'
+    return "请填数字";
   }
-  if ((row.type === 'INT' || row.type === 'LONG') && !Number.isInteger(n)) {
-    return '不支持小数'
+  if ((row.type === "INT" || row.type === "LONG") && !Number.isInteger(n)) {
+    return "不支持小数";
   }
   if (row.min != null && n < row.min) {
-    return `不能小于 ${fmtNum(row.min)} ${unit}`
+    return `不能小于 ${fmtNum(row.min)} ${unit}`;
   }
   if (row.max != null && n > row.max) {
-    return `不能大于 ${fmtNum(row.max)} ${unit}`
+    return `不能大于 ${fmtNum(row.max)} ${unit}`;
   }
-  return ''
+  return "";
 }
 
 /**
@@ -1200,9 +1404,9 @@ function outOfRangeMsg(row) {
  * 而「少一个零」意味着磁盘被填满或录像被秒删。
  */
 function fmtNum(v) {
-  const n = Number(v)
-  if (!Number.isFinite(n)) return String(v ?? '')
-  return n.toLocaleString('en-US')
+  const n = Number(v);
+  if (!Number.isFinite(n)) return String(v ?? "");
+  return n.toLocaleString("en-US");
 }
 
 /**
@@ -1210,23 +1414,23 @@ function fmtNum(v) {
  * 默认值却是 60000，像两种口径。字符串空值写「空」比看不见的空白明确。
  */
 function defaultText(row) {
-  if (row.type === 'STRING') return row.defaultValue || '空'
-  if (row.type === 'BOOLEAN') return row.defaultValue
-  return fmtNum(row.defaultValue)
+  if (row.type === "STRING") return row.defaultValue || "空";
+  if (row.type === "BOOLEAN") return row.defaultValue;
+  return fmtNum(row.defaultValue);
 }
 
 async function loadConfig() {
-  cfgLoading.value = true
+  cfgLoading.value = true;
   try {
-    const list = await configApi.list()
-    cfgItems.value = Array.isArray(list) ? list : []
+    const list = await configApi.list();
+    cfgItems.value = Array.isArray(list) ? list : [];
     for (const item of cfgItems.value) {
-      cfgDraft[item.key] = item.value
+      cfgDraft[item.key] = item.value;
     }
   } catch (e) {
-    ElMessage.error(e.message || '加载运行时配置失败')
+    ElMessage.error(e.message || "加载运行时配置失败");
   } finally {
-    cfgLoading.value = false
+    cfgLoading.value = false;
   }
 }
 
@@ -1235,58 +1439,61 @@ async function loadConfig() {
  * true/false），否则会出现「界面显示 abc、实际生效 true」。
  */
 async function saveConfig(row) {
-  const value = String(cfgDraft[row.key] ?? '').trim()
+  const value = String(cfgDraft[row.key] ?? "").trim();
   // STRING（如设备统一接入密码）允许留空：留空本身就是关闭鉴权；数值类型不允许空
-  if (!value && row.type !== 'STRING') {
-    ElMessage.warning('配置值不能为空')
-    return
+  if (!value && row.type !== "STRING") {
+    ElMessage.warning("配置值不能为空");
+    return;
   }
   // 双保险：按钮已置灰，但回车也会触发保存
   if (isInvalid(row)) {
-    ElMessage.warning(outOfRangeMsg(row))
-    return
+    ElMessage.warning(outOfRangeMsg(row));
+    return;
   }
-  cfgSaving.value = row.key
+  cfgSaving.value = row.key;
   try {
-    const saved = await configApi.save(row.key, value)
+    const saved = await configApi.save(row.key, value);
     if (saved) {
-      const idx = cfgItems.value.findIndex((i) => i.key === row.key)
+      const idx = cfgItems.value.findIndex(i => i.key === row.key);
       if (idx >= 0) {
-        cfgItems.value[idx] = saved
+        cfgItems.value[idx] = saved;
       }
-      cfgDraft[row.key] = saved.value
+      cfgDraft[row.key] = saved.value;
     }
-    ElMessage.success(`${cfgLabel(row.key)} 已生效`)
+    ElMessage.success(`${cfgLabel(row.key)} 已生效`);
   } catch (e) {
     // 后端会带出具体原因（越界 / 非数字 / 未知 key）
-    ElMessage.error(e.message || '保存失败')
+    ElMessage.error(e.message || "保存失败");
   } finally {
-    cfgSaving.value = ''
+    cfgSaving.value = "";
   }
 }
 
 /** 恢复默认：删除库里的覆盖值，回落 application.yml。 */
 async function resetConfig(row) {
-  if (!(await confirmAction(
-    `将「${cfgLabel(row.key)}」恢复为默认值 ${row.defaultValue}？\n\n这会删除数据库中的自定义值，改为使用 application.yml 的配置。`,
-    '恢复默认',
-    { confirmButtonText: '恢复' }
-  ))) return
-  cfgSaving.value = row.key
+  if (
+    !(await confirmAction(
+      `将「${cfgLabel(row.key)}」恢复为默认值 ${row.defaultValue}？\n\n这会删除数据库中的自定义值，改为使用 application.yml 的配置。`,
+      "恢复默认",
+      { confirmButtonText: "恢复" }
+    ))
+  )
+    return;
+  cfgSaving.value = row.key;
   try {
-    const saved = await configApi.reset(row.key)
+    const saved = await configApi.reset(row.key);
     if (saved) {
-      const idx = cfgItems.value.findIndex((i) => i.key === row.key)
+      const idx = cfgItems.value.findIndex(i => i.key === row.key);
       if (idx >= 0) {
-        cfgItems.value[idx] = saved
+        cfgItems.value[idx] = saved;
       }
-      cfgDraft[row.key] = saved.value
+      cfgDraft[row.key] = saved.value;
     }
-    ElMessage.success(`${cfgLabel(row.key)} 已恢复默认`)
+    ElMessage.success(`${cfgLabel(row.key)} 已恢复默认`);
   } catch (e) {
-    ElMessage.error(e.message || '恢复失败')
+    ElMessage.error(e.message || "恢复失败");
   } finally {
-    cfgSaving.value = ''
+    cfgSaving.value = "";
   }
 }
 
@@ -1295,189 +1502,202 @@ async function resetConfig(row) {
 /** 重启平台服务（需由守护进程拉起，否则不会自动恢复）。重启后轮询探测：
  * 登录态已持久化（sa_token_store），旧 token 依然有效，无需重新登录。 */
 async function restartServer() {
-  if (!(await confirmAction(
-    '确定重启平台服务？\n\n服务将优雅停机并由守护进程自动拉起（约 10 秒），期间功能暂停。\n若服务没有守护进程（裸 java -jar 启动），重启后不会自动恢复。',
-    '重启确认',
-    { confirmButtonText: '重启' }
-  ))) return
-  restarting.value = true
+  if (
+    !(await confirmAction(
+      "确定重启平台服务？\n\n服务将优雅停机并由守护进程自动拉起（约 10 秒），期间功能暂停。\n若服务没有守护进程（裸 java -jar 启动），重启后不会自动恢复。",
+      "重启确认",
+      { confirmButtonText: "重启" }
+    ))
+  )
+    return;
+  restarting.value = true;
   try {
-    await systemApi.restart(true)
+    await systemApi.restart(true);
   } catch (e) {
     // 请求可能因服务退出而中断，忽略
   }
-  ElMessage.info('服务重启中，正在等待恢复…')
+  ElMessage.info("服务重启中，正在等待恢复…");
 
-  const startedAt = Date.now()
+  const startedAt = Date.now();
   const timer = setInterval(async () => {
     try {
-      await systemApi.serverinfo()
-      clearInterval(timer)
-      restarting.value = false
-      ElMessage.success('服务已恢复')
-      loadServer()
+      await systemApi.serverinfo();
+      clearInterval(timer);
+      restarting.value = false;
+      ElMessage.success("服务已恢复");
+      loadServer();
     } catch (e) {
       if (Date.now() - startedAt > 90000) {
-        clearInterval(timer)
-        restarting.value = false
-        ElMessage.warning('等待恢复超时，请检查服务是否已由守护进程拉起')
+        clearInterval(timer);
+        restarting.value = false;
+        ElMessage.warning("等待恢复超时，请检查服务是否已由守护进程拉起");
       }
     }
-  }, 2500)
+  }, 2500);
 }
 
-const aclLoading = ref(false)
-const aclRows = ref([])
+const aclLoading = ref(false);
+const aclRows = ref([]);
 /** 筛选：'' 全部 / 'BLACK' / 'WHITE'。 */
-const aclFilter = ref('')
+const aclFilter = ref("");
 /*
  * 两类名单的总条数单独维护，不能从 aclRows 里数：
  * 列表是按筛选条件取的，「白名单 0 条」这个提示需要在任何筛选下都准确。
  */
-const aclBlackCount = ref(0)
-const aclWhiteCount = ref(0)
+const aclBlackCount = ref(0);
+const aclWhiteCount = ref(0);
 
-const aclDialog = ref(false)
-const aclSaving = ref(false)
-const aclForm = reactive({ listType: 'BLACK', kind: 'DEVICE', value: '', remark: '' })
+const aclDialog = ref(false);
+const aclSaving = ref(false);
+const aclForm = reactive({
+  listType: "BLACK",
+  kind: "DEVICE",
+  value: "",
+  remark: ""
+});
 
 function aclKindLabel(kind) {
   switch (kind) {
-    case 'PREFIX':
-      return '编码前缀'
-    case 'IP':
-      return 'IP 地址'
-    case 'CIDR':
-      return 'IP 网段'
+    case "PREFIX":
+      return "编码前缀";
+    case "IP":
+      return "IP 地址";
+    case "CIDR":
+      return "IP 网段";
     default:
-      return '设备编码'
+      return "设备编码";
   }
 }
 
 /** 匹配方式的输入提示，按当前方式变化（固定一句通用提示反而更容易填错）。 */
 const aclPlaceholder = computed(() => {
   switch (aclForm.kind) {
-    case 'PREFIX':
-      return '如 3402000000132'
-    case 'IP':
-      return '如 112.74.161.73'
-    case 'CIDR':
-      return '如 192.168.1.0/24'
+    case "PREFIX":
+      return "如 3402000000132";
+    case "IP":
+      return "如 112.74.161.73";
+    case "CIDR":
+      return "如 192.168.1.0/24";
     default:
-      return '20 位设备编码，如 34020000001320000001'
+      return "20 位设备编码，如 34020000001320000001";
   }
-})
+});
 
 const aclKindHint = computed(() => {
   switch (aclForm.kind) {
-    case 'PREFIX':
-      return '1~20 位数字，匹配以此开头的全部设备编码 —— 批量拉黑某厂商设备时用。'
-    case 'IP':
-      return '只匹配这一个 IPv4 地址。设备换网段后会失效。'
-    case 'CIDR':
-      return '匹配整个网段，如 /24 表示前 24 位相同。设备 IP 会变时优先用它。'
+    case "PREFIX":
+      return "1~20 位数字，匹配以此开头的全部设备编码 —— 批量拉黑某厂商设备时用。";
+    case "IP":
+      return "只匹配这一个 IPv4 地址。设备换网段后会失效。";
+    case "CIDR":
+      return "匹配整个网段，如 /24 表示前 24 位相同。设备 IP 会变时优先用它。";
     default:
-      return '20 位国标编码，精确匹配单台设备。级联场景填下级平台编码。'
+      return "20 位国标编码，精确匹配单台设备。级联场景填下级平台编码。";
   }
-})
+});
 
 async function loadAcl() {
-  aclLoading.value = true
+  aclLoading.value = true;
   try {
-    const data = await aclApi.list(aclFilter.value ? { list_type: aclFilter.value } : undefined)
-    aclRows.value = data?.aclList || []
-    aclBlackCount.value = Number(data?.blackCount || 0)
-    aclWhiteCount.value = Number(data?.whiteCount || 0)
+    const data = await aclApi.list(
+      aclFilter.value ? { list_type: aclFilter.value } : undefined
+    );
+    aclRows.value = data?.aclList || [];
+    aclBlackCount.value = Number(data?.blackCount || 0);
+    aclWhiteCount.value = Number(data?.whiteCount || 0);
   } catch (e) {
-    ElMessage.error(e.message || '加载接入控制规则失败')
+    ElMessage.error(e.message || "加载接入控制规则失败");
   } finally {
-    aclLoading.value = false
+    aclLoading.value = false;
   }
 }
 
 function openAclDialog() {
   // 默认黑名单：它只影响明文列出的来源，不会像白名单那样一开就把
   // 未列出的设备全挡住 —— 误操作代价小得多。
-  aclForm.listType = 'BLACK'
-  aclForm.kind = 'DEVICE'
-  aclForm.value = ''
-  aclForm.remark = ''
-  aclDialog.value = true
+  aclForm.listType = "BLACK";
+  aclForm.kind = "DEVICE";
+  aclForm.value = "";
+  aclForm.remark = "";
+  aclDialog.value = true;
 }
 
 function resetAclForm() {
-  aclForm.value = ''
-  aclForm.remark = ''
+  aclForm.value = "";
+  aclForm.remark = "";
 }
 
 async function submitAcl() {
-  const value = String(aclForm.value || '').trim()
+  const value = String(aclForm.value || "").trim();
   if (!value) {
-    ElMessage.warning('请填写匹配值')
-    return
+    ElMessage.warning("请填写匹配值");
+    return;
   }
-  aclSaving.value = true
+  aclSaving.value = true;
   try {
     await aclApi.add({
       list_type: aclForm.listType,
       kind: aclForm.kind,
       value,
       remark: aclForm.remark
-    })
-    ElMessage.success('规则已生效（已注册的设备不受影响，下次注册时校验）')
-    aclDialog.value = false
-    await loadAcl()
+    });
+    ElMessage.success("规则已生效（已注册的设备不受影响，下次注册时校验）");
+    aclDialog.value = false;
+    await loadAcl();
   } catch (e) {
     // 后端会带出具体原因（编码位数不对 / 网段格式错 / 重复）
-    ElMessage.error(e.message || '保存失败')
+    ElMessage.error(e.message || "保存失败");
   } finally {
-    aclSaving.value = false
+    aclSaving.value = false;
   }
 }
 
 async function removeAcl(row) {
-  if (!(await confirmAction(
-    `删除规则「${aclKindLabel(row.kind)} ${row.value}」？\n\n删除后该来源将立即恢复为可注册（或不再受此规则保护）。`,
-    '删除接入控制规则',
-    { confirmButtonText: '删除' }
-  ))) return
+  if (
+    !(await confirmAction(
+      `删除规则「${aclKindLabel(row.kind)} ${row.value}」？\n\n删除后该来源将立即恢复为可注册（或不再受此规则保护）。`,
+      "删除接入控制规则",
+      { confirmButtonText: "删除" }
+    ))
+  )
+    return;
   try {
-    await aclApi.remove(row.id)
-    ElMessage.success('规则已删除')
-    await loadAcl()
+    await aclApi.remove(row.id);
+    ElMessage.success("规则已删除");
+    await loadAcl();
   } catch (e) {
-    ElMessage.error(e.message || '删除失败')
+    ElMessage.error(e.message || "删除失败");
   }
 }
 
-const tlsLoading = ref(false)
-const tlsInstalling = ref(false)
-const tlsRegenerating = ref(false)
-const tlsDisabling = ref(false)
-const tlsProbing = ref(false)
-const tlsProbe = ref(null)
-const tlsStatus = ref({})
-const tlsForm = reactive({ cert: '', key: '' })
-const gm = ref({})
+const tlsLoading = ref(false);
+const tlsInstalling = ref(false);
+const tlsRegenerating = ref(false);
+const tlsDisabling = ref(false);
+const tlsProbing = ref(false);
+const tlsProbe = ref(null);
+const tlsStatus = ref({});
+const tlsForm = reactive({ cert: "", key: "" });
+const gm = ref({});
 
 async function loadTls() {
-  tlsLoading.value = true
+  tlsLoading.value = true;
   try {
-    const st = await tlsApi.status()
-    tlsStatus.value = st || {}
+    const st = await tlsApi.status();
+    tlsStatus.value = st || {};
   } catch (e) {
-    ElMessage.error(e.message || '加载 HTTPS 状态失败')
+    ElMessage.error(e.message || "加载 HTTPS 状态失败");
   } finally {
-    tlsLoading.value = false
+    tlsLoading.value = false;
   }
 }
 
 async function loadGm() {
   try {
-    gm.value = (await tlsApi.gmReadiness()) || {}
+    gm.value = (await tlsApi.gmReadiness()) || {};
   } catch (e) {
     // 就绪度自检失败不影响主流程，不打扰用户
-    gm.value = {}
+    gm.value = {};
   }
 }
 
@@ -1486,51 +1706,53 @@ async function loadGm() {
  * 或尾部 END 行，而这类错误在「能解析但链不完整」时最难排查。
  */
 function pickFile(which) {
-  const input = document.createElement('input')
-  input.type = 'file'
-  input.accept = '.pem,.crt,.cer,.key,.txt'
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = ".pem,.crt,.cer,.key,.txt";
   input.onchange = () => {
-    const file = input.files && input.files[0]
-    if (!file) return
-    const reader = new FileReader()
+    const file = input.files && input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
     reader.onload = () => {
-      tlsForm[which] = String(reader.result || '')
-    }
-    reader.onerror = () => ElMessage.error('读取文件失败')
-    reader.readAsText(file)
-  }
-  input.click()
+      tlsForm[which] = String(reader.result || "");
+    };
+    reader.onerror = () => ElMessage.error("读取文件失败");
+    reader.readAsText(file);
+  };
+  input.click();
 }
 
 async function installCert() {
-  tlsInstalling.value = true
+  tlsInstalling.value = true;
   try {
-    const st = await tlsApi.install(tlsForm.cert, tlsForm.key)
-    tlsStatus.value = st || {}
+    const st = await tlsApi.install(tlsForm.cert, tlsForm.key);
+    tlsStatus.value = st || {};
     // 成功后立刻清空：私钥不该在页面内存里多留一秒
-    tlsForm.cert = ''
-    tlsForm.key = ''
-    ElMessage.success('证书已安装，nginx 已重载')
+    tlsForm.cert = "";
+    tlsForm.key = "";
+    ElMessage.success("证书已安装，nginx 已重载");
     if (st?.message && /过期|续期/.test(st.message)) {
-      ElMessage.warning(st.message)
+      ElMessage.warning(st.message);
     }
   } catch (e) {
     // 后端会带出具体原因（不配对 / 已过期 / nginx -t 失败）
-    ElMessage.error(e.message || '安装失败')
+    ElMessage.error(e.message || "安装失败");
   } finally {
-    tlsInstalling.value = false
+    tlsInstalling.value = false;
   }
 }
 
 async function regenerateTls() {
-  tlsRegenerating.value = true
+  tlsRegenerating.value = true;
   try {
-    tlsStatus.value = (await tlsApi.regenerate()) || {}
-    ElMessage.success(`HTTPS 配置已按当前设置重新生成（端口 ${tlsStatus.value.port}）`)
+    tlsStatus.value = (await tlsApi.regenerate()) || {};
+    ElMessage.success(
+      `HTTPS 配置已按当前设置重新生成（端口 ${tlsStatus.value.port}）`
+    );
   } catch (e) {
-    ElMessage.error(e.message || '重新生成失败')
+    ElMessage.error(e.message || "重新生成失败");
   } finally {
-    tlsRegenerating.value = false
+    tlsRegenerating.value = false;
   }
 }
 
@@ -1539,40 +1761,43 @@ async function regenerateTls() {
  * 本机 curl 永远通，必须走公网地址才能命中云安全组。
  */
 async function probeTls() {
-  tlsProbing.value = true
+  tlsProbing.value = true;
   try {
-    tlsProbe.value = (await tlsApi.probe(tlsStatus.value.port)) || null
+    tlsProbe.value = (await tlsApi.probe(tlsStatus.value.port)) || null;
   } catch (e) {
-    ElMessage.error(e.message || '检测失败')
+    ElMessage.error(e.message || "检测失败");
   } finally {
-    tlsProbing.value = false
+    tlsProbing.value = false;
   }
 }
 
 async function disableTls() {
-  if (!(await confirmAction(
-    '停用后 HTTPS 端口将不再提供服务，仍在用 https:// 访问的用户会立刻断连。\n\n证书文件会保留，重新启用时无需再次上传。',
-    '停用 HTTPS',
-    { confirmButtonText: '停用' }
-  ))) return
-  tlsDisabling.value = true
+  if (
+    !(await confirmAction(
+      "停用后 HTTPS 端口将不再提供服务，仍在用 https:// 访问的用户会立刻断连。\n\n证书文件会保留，重新启用时无需再次上传。",
+      "停用 HTTPS",
+      { confirmButtonText: "停用" }
+    ))
+  )
+    return;
+  tlsDisabling.value = true;
   try {
-    tlsStatus.value = (await tlsApi.disable()) || {}
-    ElMessage.success('HTTPS 已停用')
+    tlsStatus.value = (await tlsApi.disable()) || {};
+    ElMessage.success("HTTPS 已停用");
   } catch (e) {
-    ElMessage.error(e.message || '停用失败')
+    ElMessage.error(e.message || "停用失败");
   } finally {
-    tlsDisabling.value = false
+    tlsDisabling.value = false;
   }
 }
 
 onMounted(() => {
-  loadServer()
-  loadConfig()
-  loadAcl()
-  loadTls()
-  loadGm()
-})
+  loadServer();
+  loadConfig();
+  loadAcl();
+  loadTls();
+  loadGm();
+});
 </script>
 
 <style scoped>
@@ -1695,7 +1920,9 @@ onMounted(() => {
   color: var(--text-secondary);
   white-space: nowrap;
   cursor: pointer;
-  transition: color 0.12s, border-color 0.12s;
+  transition:
+    color 0.12s,
+    border-color 0.12s;
 }
 
 .settings-tab:hover {
@@ -1846,7 +2073,6 @@ onMounted(() => {
  * 不同主题之间靠一条 3px 主色竖条分隔，比加一层卡片或加粗大标题都轻，
  * 也不会在深色主题下变脏（用的是主色变量，跟随主题色切换）。
  */
-
 
 .sec-sub {
   display: flex;
@@ -2062,7 +2288,6 @@ onMounted(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
 
 /*
  * 「恢复默认」文字链接。
@@ -2394,5 +2619,4 @@ onMounted(() => {
     text-align: left;
   }
 }
-
 </style>

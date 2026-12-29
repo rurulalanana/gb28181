@@ -26,12 +26,12 @@ defineProps({
   /** {@link usePagination} 返回的 pager 对象。 */
   pager: { type: Object, required: true },
   /** 计数单位，如「台设备」「个通道」「条报警」。 */
-  unit: { type: String, default: '条' },
+  unit: { type: String, default: "条" },
   /** 可选的每页条数。 */
   pageSizes: { type: Array, default: () => [10, 20, 50, 100] }
-})
+});
 
-defineEmits(['page-change', 'size-change'])
+defineEmits(["page-change", "size-change"]);
 </script>
 
 <style scoped>

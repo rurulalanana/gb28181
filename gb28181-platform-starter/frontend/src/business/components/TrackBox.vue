@@ -27,7 +27,12 @@
       <div v-if="rect" class="track-mask">
         <div
           class="track-rect"
-          :style="{ left: rect.left + 'px', top: rect.top + 'px', width: rect.w + 'px', height: rect.h + 'px' }"
+          :style="{
+            left: rect.left + 'px',
+            top: rect.top + 'px',
+            width: rect.w + 'px',
+            height: rect.h + 'px'
+          }"
         >
           <span v-if="rect.w > 60 && rect.h > 24" class="track-size">
             {{ boxW }} × {{ boxH }}
@@ -37,40 +42,42 @@
 
       <div class="track-tip">
         <span>{{ tipText }}</span>
-        <button type="button" class="track-tip-cancel" @click.stop="cancel">取消（Esc）</button>
+        <button type="button" class="track-tip-cancel" @click.stop="cancel">
+          取消（Esc）
+        </button>
       </div>
     </div>
   </Teleport>
 </template>
 
 <script setup>
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
-import { controlApi } from '@biz/api'
-import { useFullscreenOverlay } from '@biz/composables/useFullscreenOverlay'
+import { computed, nextTick, onUnmounted, ref, watch } from "vue";
+import { ElMessage } from "element-plus";
+import { controlApi } from "@biz/api";
+import { useFullscreenOverlay } from "@biz/composables/useFullscreenOverlay";
 
 const props = defineProps({
   /** 设备编码 */
-  serial: { type: String, default: '' },
+  serial: { type: String, default: "" },
   /** 通道编码 */
-  code: { type: String, default: '' },
+  code: { type: String, default: "" },
   /** 是否处于框选状态 */
   active: { type: Boolean, default: false },
   /** 框选后的动作：targettrack（目标跟踪）/ dragzoom（拉框放大） */
-  mode: { type: String, default: 'targettrack' },
+  mode: { type: String, default: "targettrack" },
   /** 外部禁用（未播放/无权限） */
   disabled: { type: Boolean, default: false }
-})
+});
 
-const emit = defineEmits(['update:active', 'sent'])
+const emit = defineEmits(["update:active", "sent"]);
 
 /** 拉框的最小边长（屏幕像素）：太小是误触，换算到原始分辨率后更没意义。 */
-const MIN_SIDE = 12
+const MIN_SIDE = 12;
 
-const layerRef = ref(null)
-const drawing = ref(false)
-const rect = ref(null)
-const sending = ref(false)
+const layerRef = ref(null);
+const drawing = ref(false);
+const rect = ref(null);
+const sending = ref(false);
 
 /**
  * 播放器自己全屏时把图层搬进全屏元素（否则框选图层整个消失）。
@@ -80,43 +87,45 @@ const {
   target: teleportTarget,
   fullscreen: inFullscreen,
   sync: syncFullscreen
-} = useFullscreenOverlay(layerRef)
+} = useFullscreenOverlay(layerRef);
 
 // 进出全屏：搬完 DOM 再量，否则拿到的是搬之前的父元素
 watch(teleportTarget, () => {
-  nextTick(measureFullscreenRect)
-})
+  nextTick(measureFullscreenRect);
+});
 
 // 激活框选时也量一次：图层从「不存在」变成「存在」，尺寸可能已经变了
 watch(
   () => props.active,
-  (on) => {
+  on => {
     if (on) {
-      nextTick(measureFullscreenRect)
+      nextTick(measureFullscreenRect);
     }
   }
-)
+);
 
 // 窗口尺寸变化（全屏切换、旋转屏幕）后画面矩形会变
-if (typeof window !== 'undefined') {
-  window.addEventListener('resize', measureFullscreenRect)
-  onUnmounted(() => window.removeEventListener('resize', measureFullscreenRect))
+if (typeof window !== "undefined") {
+  window.addEventListener("resize", measureFullscreenRect);
+  onUnmounted(() =>
+    window.removeEventListener("resize", measureFullscreenRect)
+  );
 }
 
 /** 指针起点（相对图层）。 */
-let startX = 0
-let startY = 0
+let startX = 0;
+let startY = 0;
 
 const tipText = computed(() => {
-  if (sending.value) return '正在下发…'
-  return props.mode === 'dragzoom'
-    ? '在画面上拖拽框选要放大的区域，右键取消'
-    : '在画面上拖拽框选要跟踪的目标，右键取消'
-})
+  if (sending.value) return "正在下发…";
+  return props.mode === "dragzoom"
+    ? "在画面上拖拽框选要放大的区域，右键取消"
+    : "在画面上拖拽框选要跟踪的目标，右键取消";
+});
 
 /** 当前框换算到视频原始分辨率后的尺寸，直接显示给用户，避免怀疑坐标不对。 */
-const boxW = ref(0)
-const boxH = ref(0)
+const boxW = ref(0);
+const boxH = ref(0);
 
 /**
  * 找到底层 {@code <video>} 并算出「画面内容」在屏幕上的真实矩形。
@@ -129,22 +138,29 @@ const boxH = ref(0)
  *            nativeW: number, nativeH: number} | null}
  */
 function measureVideo() {
-  const layer = layerRef.value
-  if (!layer) return null
-  const box = layer.parentElement
-  const v = box ? box.querySelector('video') : null
-  if (!v) return null
-  const vr = v.getBoundingClientRect()
-  const nw = v.videoWidth || 0
-  const nh = v.videoHeight || 0
-  if (!vr.width || !vr.height) return null
+  const layer = layerRef.value;
+  if (!layer) return null;
+  const box = layer.parentElement;
+  const v = box ? box.querySelector("video") : null;
+  if (!v) return null;
+  const vr = v.getBoundingClientRect();
+  const nw = v.videoWidth || 0;
+  const nh = v.videoHeight || 0;
+  if (!vr.width || !vr.height) return null;
   // 元数据还没到时 videoWidth=0：退回容器尺寸，至少不会算出 NaN
   if (!nw || !nh) {
-    return { v, left: vr.left, top: vr.top, scale: 1, nativeW: Math.round(vr.width), nativeH: Math.round(vr.height) }
+    return {
+      v,
+      left: vr.left,
+      top: vr.top,
+      scale: 1,
+      nativeW: Math.round(vr.width),
+      nativeH: Math.round(vr.height)
+    };
   }
-  const scale = Math.min(vr.width / nw, vr.height / nh)
-  const dispW = nw * scale
-  const dispH = nh * scale
+  const scale = Math.min(vr.width / nw, vr.height / nh);
+  const dispW = nw * scale;
+  const dispH = nh * scale;
   return {
     v,
     left: vr.left + (vr.width - dispW) / 2,
@@ -152,7 +168,7 @@ function measureVideo() {
     scale,
     nativeW: nw,
     nativeH: nh
-  }
+  };
 }
 
 /**
@@ -165,112 +181,112 @@ function measureVideo() {
  * <p>收成画面矩形还有第二个好处：坐标换算是按图层矩形算的（见 onDown/onMove），
  * 图层与画面重合后不必再扣黑边偏移。
  */
-const fullscreenRect = ref(null)
+const fullscreenRect = ref(null);
 
 const fullscreenStyle = computed(() =>
   fullscreenRect.value
     ? {
-        position: 'fixed',
-        inset: 'auto',
+        position: "fixed",
+        inset: "auto",
         left: `${fullscreenRect.value.left}px`,
         top: `${fullscreenRect.value.top}px`,
         width: `${fullscreenRect.value.width}px`,
         height: `${fullscreenRect.value.height}px`
       }
     : {}
-)
+);
 
 function measureFullscreenRect() {
   if (!inFullscreen.value) {
-    fullscreenRect.value = null
-    return
+    fullscreenRect.value = null;
+    return;
   }
-  const m = measureVideo()
+  const m = measureVideo();
   if (!m) {
-    return
+    return;
   }
   fullscreenRect.value = {
     left: m.left,
     top: m.top,
     width: m.nativeW * m.scale,
     height: m.nativeH * m.scale
-  }
+  };
 }
 
 /** 屏幕坐标 → 视频原始分辨率像素，并夹取到画面范围内。 */
 function toNative(clientX, clientY, m) {
-  const x = Math.round((clientX - m.left) / m.scale)
-  const y = Math.round((clientY - m.top) / m.scale)
+  const x = Math.round((clientX - m.left) / m.scale);
+  const y = Math.round((clientY - m.top) / m.scale);
   return {
     x: Math.min(Math.max(x, 0), m.nativeW),
     y: Math.min(Math.max(y, 0), m.nativeH)
-  }
+  };
 }
 
 function onDown(e) {
-  if (props.disabled || sending.value) return
-  if (e.button !== 0) return
+  if (props.disabled || sending.value) return;
+  if (e.button !== 0) return;
   // 捎带校正全屏状态与图层矩形：拖动开始前拿到的必须是最新值
-  syncFullscreen()
-  measureFullscreenRect()
-  const layer = layerRef.value
-  if (!layer) return
-  const lr = layer.getBoundingClientRect()
-  startX = e.clientX - lr.left
-  startY = e.clientY - lr.top
-  drawing.value = true
-  rect.value = { left: startX, top: startY, w: 0, h: 0 }
+  syncFullscreen();
+  measureFullscreenRect();
+  const layer = layerRef.value;
+  if (!layer) return;
+  const lr = layer.getBoundingClientRect();
+  startX = e.clientX - lr.left;
+  startY = e.clientY - lr.top;
+  drawing.value = true;
+  rect.value = { left: startX, top: startY, w: 0, h: 0 };
   // 捕获指针：拖到画面外再松手也能收到 pointerup，否则会一直停在"画框中"
   try {
-    layer.setPointerCapture(e.pointerId)
+    layer.setPointerCapture(e.pointerId);
   } catch (err) {
     // 指针已释放等情况下会抛错，不影响后续逻辑
   }
-  const m = measureVideo()
-  boxW.value = 0
-  boxH.value = 0
+  const m = measureVideo();
+  boxW.value = 0;
+  boxH.value = 0;
   if (m) {
-    boxW.value = m.nativeW
-    boxH.value = m.nativeH
+    boxW.value = m.nativeW;
+    boxH.value = m.nativeH;
   }
 }
 
 function onMove(e) {
-  if (!drawing.value) return
-  const layer = layerRef.value
-  if (!layer) return
-  const lr = layer.getBoundingClientRect()
-  const cx = Math.min(Math.max(e.clientX - lr.left, 0), lr.width)
-  const cy = Math.min(Math.max(e.clientY - lr.top, 0), lr.height)
+  if (!drawing.value) return;
+  const layer = layerRef.value;
+  if (!layer) return;
+  const lr = layer.getBoundingClientRect();
+  const cx = Math.min(Math.max(e.clientX - lr.left, 0), lr.width);
+  const cy = Math.min(Math.max(e.clientY - lr.top, 0), lr.height);
   rect.value = {
     left: Math.min(startX, cx),
     top: Math.min(startY, cy),
     w: Math.abs(cx - startX),
     h: Math.abs(cy - startY)
-  }
+  };
   // 实时预览会换算成原始像素，用户能立刻看出「框对应多少像素」
-  const m = measureVideo()
+  const m = measureVideo();
   if (m && m.scale) {
-    boxW.value = Math.round(rect.value.w / m.scale)
-    boxH.value = Math.round(rect.value.h / m.scale)
+    boxW.value = Math.round(rect.value.w / m.scale);
+    boxH.value = Math.round(rect.value.h / m.scale);
   }
 }
 
 async function onUp(e) {
-  if (!drawing.value) return
-  drawing.value = false
-  const r = rect.value
+  if (!drawing.value) return;
+  drawing.value = false;
+  const r = rect.value;
   if (!r || r.w < MIN_SIDE || r.h < MIN_SIDE) {
     // 单击或误触：不当成框选，留在框选状态让用户重画
-    rect.value = null
-    return
+    rect.value = null;
+    return;
   }
-  const m = measureVideo()
-  const layer = layerRef.value
+  const m = measureVideo();
+  const layer = layerRef.value;
   if (!m || !m.scale || !layer) {
-    ElMessage.warning('画面尺寸未知，请等视频画面出来后再框选')
-    rect.value = null
-    return
+    ElMessage.warning("画面尺寸未知，请等视频画面出来后再框选");
+    rect.value = null;
+    return;
   }
 
   /*
@@ -279,22 +295,28 @@ async function onUp(e) {
    * 不能用「屏幕像素差 ÷ scale」：起止点各自套一次 toNative 才能正确扣掉黑边偏移，
    * 否则 object-fit: contain 的黑边会被算进框的宽高里（黑边越宽，框越大）。
    */
-  const lr = layer.getBoundingClientRect()
-  const p1 = toNative(lr.left + startX, lr.top + startY, m)
-  const p2 = toNative(e.clientX, e.clientY, m)
+  const lr = layer.getBoundingClientRect();
+  const p1 = toNative(lr.left + startX, lr.top + startY, m);
+  const p2 = toNative(e.clientX, e.clientY, m);
 
-  const lenX = Math.abs(p2.x - p1.x)
-  const lenY = Math.abs(p2.y - p1.y)
+  const lenX = Math.abs(p2.x - p1.x);
+  const lenY = Math.abs(p2.y - p1.y);
   if (lenX < 1 || lenY < 1) {
-    rect.value = null
-    return
+    rect.value = null;
+    return;
   }
 
-  await send(m, Math.round((p1.x + p2.x) / 2), Math.round((p1.y + p2.y) / 2), lenX, lenY)
+  await send(
+    m,
+    Math.round((p1.x + p2.x) / 2),
+    Math.round((p1.y + p2.y) / 2),
+    lenX,
+    lenY
+  );
 }
 
 async function send(m, midX, midY, lenX, lenY) {
-  sending.value = true
+  sending.value = true;
   /*
    * length/width 传视频原始分辨率，而不是 CSS 尺寸。
    *
@@ -312,20 +334,21 @@ async function send(m, midX, midY, lenX, lenY) {
     midpointy: midY,
     lengthx: Math.round(lenX),
     lengthy: Math.round(lenY)
-  }
+  };
   try {
-    const res = props.mode === 'dragzoom'
-      ? await controlApi.dragZoomIn(payload)
-      : await controlApi.targetTrack({ ...payload, target_track: 'Manual' })
-    report(res, props.mode === 'dragzoom' ? '拉框放大' : '框选跟踪')
-    emit('sent', { ok: true, res })
-    close()
+    const res =
+      props.mode === "dragzoom"
+        ? await controlApi.dragZoomIn(payload)
+        : await controlApi.targetTrack({ ...payload, target_track: "Manual" });
+    report(res, props.mode === "dragzoom" ? "拉框放大" : "框选跟踪");
+    emit("sent", { ok: true, res });
+    close();
   } catch (err) {
-    ElMessage.error(err.message || '下发失败')
+    ElMessage.error(err.message || "下发失败");
     // 失败保留框，用户可重试或微调；不自动关闭
-    rect.value = null
+    rect.value = null;
   } finally {
-    sending.value = false
+    sending.value = false;
   }
 }
 
@@ -337,47 +360,52 @@ async function send(m, midX, midY, lenX, lenY) {
  */
 function report(res, action) {
   if (!res) {
-    ElMessage.success(`${action}指令已下发`)
-    return
+    ElMessage.success(`${action}指令已下发`);
+    return;
   }
-  if (res.answered && res.result === 'OK') {
-    ElMessage.success(`${action}：设备已受理`)
+  if (res.answered && res.result === "OK") {
+    ElMessage.success(`${action}：设备已受理`);
   } else if (res.answered) {
-    ElMessage.warning(`${action}：设备拒绝（${res.result || 'ERROR'}）`)
+    ElMessage.warning(`${action}：设备拒绝（${res.result || "ERROR"}）`);
   } else {
-    ElMessage.warning(`${action}指令已下发，设备未回应答（多数设备如此，以画面变化为准）`)
+    ElMessage.warning(
+      `${action}指令已下发，设备未回应答（多数设备如此，以画面变化为准）`
+    );
   }
 }
 
 function cancel() {
-  if (sending.value) return
-  rect.value = null
-  drawing.value = false
-  close()
+  if (sending.value) return;
+  rect.value = null;
+  drawing.value = false;
+  close();
 }
 
 function close() {
-  emit('update:active', false)
+  emit("update:active", false);
 }
 
 /** Esc 退出框选，与「取消」按钮一致。 */
 function onKeydown(e) {
-  if (e.key === 'Escape' && props.active) {
-    e.stopPropagation()
-    cancel()
+  if (e.key === "Escape" && props.active) {
+    e.stopPropagation();
+    cancel();
   }
 }
 
-watch(() => props.active, (on) => {
-  rect.value = null
-  drawing.value = false
-  if (on) window.addEventListener('keydown', onKeydown)
-  else window.removeEventListener('keydown', onKeydown)
-})
+watch(
+  () => props.active,
+  on => {
+    rect.value = null;
+    drawing.value = false;
+    if (on) window.addEventListener("keydown", onKeydown);
+    else window.removeEventListener("keydown", onKeydown);
+  }
+);
 
 onUnmounted(() => {
-  window.removeEventListener('keydown', onKeydown)
-})
+  window.removeEventListener("keydown", onKeydown);
+});
 </script>
 
 <style scoped>

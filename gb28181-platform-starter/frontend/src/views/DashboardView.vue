@@ -9,9 +9,15 @@
     -->
     <header class="dash-head">
       <div class="dash-status">
-        <span class="status-dot" :class="{ 'is-stale': stale }" aria-hidden="true" />
-        <span class="status-text">{{ stale ? '连接中断' : '实时监测' }}</span>
-        <span v-if="lastUpdated" class="status-meta">最近更新 {{ lastUpdated }}</span>
+        <span
+          class="status-dot"
+          :class="{ 'is-stale': stale }"
+          aria-hidden="true"
+        />
+        <span class="status-text">{{ stale ? "连接中断" : "实时监测" }}</span>
+        <span v-if="lastUpdated" class="status-meta"
+          >最近更新 {{ lastUpdated }}</span
+        >
       </div>
       <div class="dash-actions">
         <el-button size="small" :loading="loading" @click="load(true)">
@@ -41,7 +47,8 @@
               </template>
             </el-progress>
             <div class="gauge-caption">
-              在线数：<b>{{ g.online }}</b><br />
+              在线数：<b>{{ g.online }}</b
+              ><br />
               总{{ g.label }}：<b>{{ g.total }}</b>
             </div>
           </div>
@@ -66,7 +73,9 @@
             <div class="disk-head">
               <span class="mono disk-path">{{ d.path }}</span>
               <span class="text-dim disk-nums">
-                {{ fmtSize(d.used) }} / {{ fmtSize(d.total) }}（{{ diskPct(d).toFixed(1) }}%）
+                {{ fmtSize(d.used) }} / {{ fmtSize(d.total) }}（{{
+                  diskPct(d).toFixed(1)
+                }}%）
               </span>
             </div>
             <div class="disk-bar">
@@ -94,28 +103,39 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
-import * as echarts from 'echarts/core'
-import { BarChart, LineChart } from 'echarts/charts'
-import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
-import { CanvasRenderer } from 'echarts/renderers'
-import { deviceApi, metricsApi } from '@biz/api'
+import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
+import * as echarts from "echarts/core";
+import { BarChart, LineChart } from "echarts/charts";
+import {
+  GridComponent,
+  LegendComponent,
+  TooltipComponent
+} from "echarts/components";
+import { CanvasRenderer } from "echarts/renderers";
+import { deviceApi, metricsApi } from "@biz/api";
 
-echarts.use([BarChart, LineChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer])
+echarts.use([
+  BarChart,
+  LineChart,
+  GridComponent,
+  TooltipComponent,
+  LegendComponent,
+  CanvasRenderer
+]);
 
 /** 轮询间隔与服务端采样间隔一致：更快只是取到同一份快照，更慢会丢中间点。 */
-const POLL_MS = 3000
+const POLL_MS = 3000;
 
-const pageRef = ref(null)
-const gridRef = ref(null)
-const loadRef = ref(null)
-const cpuRef = ref(null)
-const netRef = ref(null)
-const memRef = ref(null)
+const pageRef = ref(null);
+const gridRef = ref(null);
+const loadRef = ref(null);
+const cpuRef = ref(null);
+const netRef = ref(null);
+const memRef = ref(null);
 
-const loading = ref(false)
-const stats = ref(null)
-const metrics = ref(null)
+const loading = ref(false);
+const stats = ref(null);
+const metrics = ref(null);
 
 /**
  * 最近一次「成功」拿到数据的时间（HH:mm:ss）。
@@ -123,7 +143,7 @@ const metrics = ref(null)
  * <p>只记成功的那次：轮询每 3 秒一次，如果失败也刷新时间戳，
  * 用户看到「最近更新 14:37:52」却不知道数据其实停在 5 分钟前 —— 那比不显示更糟。
  */
-const lastUpdated = ref('')
+const lastUpdated = ref("");
 
 /**
  * 最近一次轮询是否失败。
@@ -132,17 +152,17 @@ const lastUpdated = ref('')
  * 值班场景里最怕的是「画面还在、数字是旧的」，必须有一个显式信号。
  * 连续失败 2 次才置位，避免偶发超时让指示器闪烁。
  */
-const stale = ref(false)
-let consecutiveFailures = 0
+const stale = ref(false);
+let consecutiveFailures = 0;
 /**
  * 折线历史缓冲（由服务端快照直接覆盖，前端不自行累积）：两端各存一份历史
  * 必然因采样时刻不同而对不齐，表现为 X 轴重复刻度或曲线出现阶梯。
  */
-const hist = { t: [], cpu: [], mem: [], rx: [], tx: [] }
-let timer = null
+const hist = { t: [], cpu: [], mem: [], rx: [], tx: [] };
+let timer = null;
 /** 盯网格尺寸，窗口/全屏/侧栏变化都会改它，图表据此重算。 */
-let ro = null
-const charts = {}
+let ro = null;
+const charts = {};
 /*
  * 主题监听。
  *
@@ -151,8 +171,8 @@ const charts = {}
  * 只有刷新后图表才变色」。这里盯 <html> 的 class/style（深色=class、主题色=style
  * 上的 --el-color-primary），变化后重建一次图表。
  */
-let themeObserver = null
-let themeTimer = null
+let themeObserver = null;
+let themeTimer = null;
 
 /**
  * 组件是否已卸载。await 期间用户可能切走页面，此时图表已 dispose，
@@ -160,7 +180,7 @@ let themeTimer = null
  * Cannot read properties of null (reading 'tagName')。
  * 与 disposeCharts 清空 charts 互为双保险：标志位挡异步，清空对象挡遍历。
  */
-let unmounted = false
+let unmounted = false;
 
 /**
  * 销毁全部图表并清空句柄。必须清空 charts：只 dispose 不删引用的话，
@@ -168,21 +188,21 @@ let unmounted = false
  */
 /** 主题变化后重建图表：颜色在 initCharts 里从 CSS 变量现取，重建才能拿到新值。 */
 function retintCharts() {
-  if (unmounted || !Object.keys(charts).length) return
-  disposeCharts()
+  if (unmounted || !Object.keys(charts).length) return;
+  disposeCharts();
   nextTick(() => {
-    if (unmounted) return
-    initCharts()
-    updateCharts()
-  })
+    if (unmounted) return;
+    initCharts();
+    updateCharts();
+  });
 }
 
 function disposeCharts() {
   for (const k of Object.keys(charts)) {
-    const c = charts[k]
-    delete charts[k]
+    const c = charts[k];
+    delete charts[k];
     try {
-      c?.dispose()
+      c?.dispose();
     } catch (e) {
       // 已销毁的实例再 dispose 会抛，忽略即可
     }
@@ -190,68 +210,84 @@ function disposeCharts() {
 }
 
 function cssVar(name, fallback) {
-  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-  return v || fallback
+  const v = getComputedStyle(document.documentElement)
+    .getPropertyValue(name)
+    .trim();
+  return v || fallback;
 }
 
 const gauges = computed(() => {
-  const s = stats.value || {}
-  const brand = cssVar('--brand-500', '#2f5c94')
-  const devPct = pct(s.deviceOnline, s.deviceTotal)
-  const chPct = pct(s.channelOnline, s.channelTotal)
+  const s = stats.value || {};
+  const brand = cssVar("--brand-500", "#2f5c94");
+  const devPct = pct(s.deviceOnline, s.deviceTotal);
+  const chPct = pct(s.channelOnline, s.channelTotal);
   return [
-    { label: '设备', pct: devPct, online: s.deviceOnline ?? 0, total: s.deviceTotal ?? 0, color: brand },
-    { label: '通道', pct: chPct, online: s.channelOnline ?? 0, total: s.channelTotal ?? 0, color: brand }
-  ]
-})
+    {
+      label: "设备",
+      pct: devPct,
+      online: s.deviceOnline ?? 0,
+      total: s.deviceTotal ?? 0,
+      color: brand
+    },
+    {
+      label: "通道",
+      pct: chPct,
+      online: s.channelOnline ?? 0,
+      total: s.channelTotal ?? 0,
+      color: brand
+    }
+  ];
+});
 
-const disks = computed(() => metrics.value?.disks || [])
+const disks = computed(() => metrics.value?.disks || []);
 
 function pct(online, total) {
-  return total > 0 ? Math.round(((online || 0) / total) * 10000) / 100 : 0
+  return total > 0 ? Math.round(((online || 0) / total) * 10000) / 100 : 0;
 }
 
 function diskPct(d) {
-  return d.total > 0 ? (d.used / d.total) * 100 : 0
+  return d.total > 0 ? (d.used / d.total) * 100 : 0;
 }
 
 function fmtSize(bytes) {
-  if (bytes == null) return '—'
-  const gb = bytes / 1024 / 1024 / 1024
-  if (gb >= 1024) return (gb / 1024).toFixed(2) + ' TB'
-  return gb.toFixed(1) + ' GB'
+  if (bytes == null) return "—";
+  const gb = bytes / 1024 / 1024 / 1024;
+  if (gb >= 1024) return (gb / 1024).toFixed(2) + " TB";
+  return gb.toFixed(1) + " GB";
 }
 
 async function load(manual = false) {
-  if (manual) loading.value = true
+  if (manual) loading.value = true;
   try {
     const [s, m] = await Promise.all([
       deviceApi.onlineStats().catch(() => null),
       metricsApi.get().catch(() => null)
-    ])
+    ]);
     // 卸载后不能再碰图表：两个 await 期间用户可能切走页面，图表已 dispose，
     // setOption 会在 ECharts 内部拿 null canvas 抛 'tagName' 的 TypeError，
     // 堆栈指向 echarts、极难定位。放在 await 之后判断，让请求自然完成
-    if (unmounted) return
-    if (s) stats.value = s
-    if (m) metrics.value = m
+    if (unmounted) return;
+    if (s) stats.value = s;
+    if (m) metrics.value = m;
     /*
      * 两个接口都拿到才算「这一轮成功」：只到一个说明另一半已经挂了，
      * 若仍更新时间戳，页头会显示「实时监测」而实际有半屏数据是旧的。
      */
     if (s && m) {
-      consecutiveFailures = 0
-      stale.value = false
-      lastUpdated.value = new Date().toLocaleTimeString('zh-CN', { hour12: false })
+      consecutiveFailures = 0;
+      stale.value = false;
+      lastUpdated.value = new Date().toLocaleTimeString("zh-CN", {
+        hour12: false
+      });
     } else {
       // 连续 2 次才报中断：单次超时在移动网络/弱网下太常见，抖一下就变灰反而添噪音
-      consecutiveFailures++
-      if (consecutiveFailures >= 2) stale.value = true
+      consecutiveFailures++;
+      if (consecutiveFailures >= 2) stale.value = true;
     }
-    applyHistory(m?.history)
-    updateCharts()
+    applyHistory(m?.history);
+    updateCharts();
   } finally {
-    loading.value = false
+    loading.value = false;
   }
 }
 
@@ -260,100 +296,122 @@ async function load(manual = false) {
  * 前端再 push 一个本地时刻的点会与快照重复，表现为 X 轴出现两个相同刻度。
  */
 function applyHistory(h) {
-  if (!h?.time?.length) return
-  hist.t = [...h.time]
-  hist.cpu = [...(h.cpu || [])]
-  hist.mem = [...(h.mem || [])]
-  hist.rx = [...(h.rx || [])]
-  hist.tx = [...(h.tx || [])]
+  if (!h?.time?.length) return;
+  hist.t = [...h.time];
+  hist.cpu = [...(h.cpu || [])];
+  hist.mem = [...(h.mem || [])];
+  hist.rx = [...(h.rx || [])];
+  hist.tx = [...(h.tx || [])];
 }
 
 function initCharts() {
   // 重复初始化会泄漏：echarts.init 在同一 DOM 上再调会新建实例，
   // 旧实例的 canvas 与监听不回收；keep-alive 反复激活时只会 dispose 最后一份
-  if (Object.keys(charts).length) return
-  const ink = cssVar('--ink-400', '#909399')
-  const line = cssVar('--line', '#e5e7eb')
+  if (Object.keys(charts).length) return;
+  const ink = cssVar("--ink-400", "#909399");
+  const line = cssVar("--line", "#e5e7eb");
   const axisCommon = {
     axisLine: { lineStyle: { color: line } },
     axisTick: { show: false },
     axisLabel: { color: ink, fontSize: 10 },
-    splitLine: { lineStyle: { color: line, type: 'dashed', opacity: 0.5 } }
-  }
-  const grid = { left: 34, right: 12, top: 26, bottom: 22 }
+    splitLine: { lineStyle: { color: line, type: "dashed", opacity: 0.5 } }
+  };
+  const grid = { left: 34, right: 12, top: 26, bottom: 22 };
 
   if (loadRef.value) {
-    charts.load = echarts.init(loadRef.value)
+    charts.load = echarts.init(loadRef.value);
     charts.load.setOption({
       grid: { left: 40, right: 16, top: 30, bottom: 24 },
-      tooltip: { trigger: 'axis' },
-      xAxis: { type: 'category', data: ['直播', '播放', '录像'], ...axisCommon },
-      yAxis: { type: 'value', minInterval: 1, ...axisCommon },
+      tooltip: { trigger: "axis" },
+      xAxis: {
+        type: "category",
+        data: ["直播", "播放", "录像"],
+        ...axisCommon
+      },
+      yAxis: { type: "value", minInterval: 1, ...axisCommon },
       series: [
         {
-          type: 'bar',
+          type: "bar",
           data: [],
           barWidth: 34,
-          itemStyle: { color: cssVar('--brand-500', '#2f5c94'), borderRadius: [4, 4, 0, 0] },
-          label: { show: true, position: 'top', color: ink, fontSize: 11 }
+          itemStyle: {
+            color: cssVar("--brand-500", "#2f5c94"),
+            borderRadius: [4, 4, 0, 0]
+          },
+          label: { show: true, position: "top", color: ink, fontSize: 11 }
         }
       ]
-    })
+    });
   }
 
   if (cpuRef.value) {
-    charts.cpu = echarts.init(cpuRef.value)
-    charts.cpu.setOption(lineOption(grid, axisCommon, '%', 100))
+    charts.cpu = echarts.init(cpuRef.value);
+    charts.cpu.setOption(lineOption(grid, axisCommon, "%", 100));
   }
 
   if (netRef.value) {
-    charts.net = echarts.init(netRef.value)
+    charts.net = echarts.init(netRef.value);
     charts.net.setOption({
       grid,
-      tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '—' : v + ' Mbps') },
-      legend: { show: true, top: 0, right: 4, itemWidth: 12, itemHeight: 8, textStyle: { fontSize: 10, color: ink } },
-      xAxis: { type: 'category', data: [], ...axisCommon },
-      yAxis: { type: 'value', ...axisCommon },
+      tooltip: {
+        trigger: "axis",
+        valueFormatter: v => (v == null ? "—" : v + " Mbps")
+      },
+      legend: {
+        show: true,
+        top: 0,
+        right: 4,
+        itemWidth: 12,
+        itemHeight: 8,
+        textStyle: { fontSize: 10, color: ink }
+      },
+      xAxis: { type: "category", data: [], ...axisCommon },
+      yAxis: { type: "value", ...axisCommon },
       series: [
         {
-          name: '接收',
-          type: 'line',
+          name: "接收",
+          type: "line",
           smooth: true,
           showSymbol: false,
           data: [],
-          lineStyle: { width: 2, color: cssVar('--brand-500', '#2f5c94') },
-          itemStyle: { color: cssVar('--brand-500', '#2f5c94') },
-          areaStyle: { opacity: 0.12, color: cssVar('--brand-500', '#2f5c94') }
+          lineStyle: { width: 2, color: cssVar("--brand-500", "#2f5c94") },
+          itemStyle: { color: cssVar("--brand-500", "#2f5c94") },
+          areaStyle: { opacity: 0.12, color: cssVar("--brand-500", "#2f5c94") }
         },
         {
-          name: '发送',
-          type: 'line',
+          name: "发送",
+          type: "line",
           smooth: true,
           showSymbol: false,
           data: [],
-          lineStyle: { width: 2, color: cssVar('--online-500', '#17914f') },
-          itemStyle: { color: cssVar('--online-500', '#17914f') }
+          lineStyle: { width: 2, color: cssVar("--online-500", "#17914f") },
+          itemStyle: { color: cssVar("--online-500", "#17914f") }
         }
       ]
-    })
+    });
   }
 
   if (memRef.value) {
-    charts.mem = echarts.init(memRef.value)
-    charts.mem.setOption(lineOption(grid, axisCommon, '%', 100, cssVar('--accent', '#7c5cff')))
+    charts.mem = echarts.init(memRef.value);
+    charts.mem.setOption(
+      lineOption(grid, axisCommon, "%", 100, cssVar("--accent", "#7c5cff"))
+    );
   }
 }
 
 function lineOption(grid, axisCommon, unit, max, color) {
-  const c = color || cssVar('--brand-500', '#2f5c94')
+  const c = color || cssVar("--brand-500", "#2f5c94");
   return {
     grid,
-    tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '—' : v + unit) },
-    xAxis: { type: 'category', data: [], ...axisCommon },
-    yAxis: { type: 'value', max, ...axisCommon },
+    tooltip: {
+      trigger: "axis",
+      valueFormatter: v => (v == null ? "—" : v + unit)
+    },
+    xAxis: { type: "category", data: [], ...axisCommon },
+    yAxis: { type: "value", max, ...axisCommon },
     series: [
       {
-        type: 'line',
+        type: "line",
         smooth: true,
         showSymbol: false,
         data: [],
@@ -362,39 +420,45 @@ function lineOption(grid, axisCommon, unit, max, color) {
         areaStyle: { opacity: 0.16, color: c }
       }
     ]
-  }
+  };
 }
 
 function updateCharts() {
   // 卸载后一律不碰：图表已 dispose，setOption 会在 ECharts 内部炸
-  if (unmounted) return
-  const m = metrics.value
+  if (unmounted) return;
+  const m = metrics.value;
   if (charts.load) {
     charts.load.setOption({
       series: [{ data: [m?.live ?? 0, m?.play ?? 0, m?.record ?? 0] }]
-    })
+    });
   }
   if (charts.cpu) {
-    charts.cpu.setOption({ xAxis: { data: hist.t }, series: [{ data: hist.cpu }] })
+    charts.cpu.setOption({
+      xAxis: { data: hist.t },
+      series: [{ data: hist.cpu }]
+    });
   }
   if (charts.net) {
     charts.net.setOption({
       xAxis: { data: hist.t },
       series: [{ data: hist.rx }, { data: hist.tx }]
-    })
+    });
   }
   if (charts.mem) {
-    charts.mem.setOption({ xAxis: { data: hist.t }, series: [{ data: hist.mem }] })
+    charts.mem.setOption({
+      xAxis: { data: hist.t },
+      series: [{ data: hist.mem }]
+    });
   }
 }
 
 function toggleFullscreen() {
-  const el = pageRef.value
-  if (!el) return
+  const el = pageRef.value;
+  if (!el) return;
   if (document.fullscreenElement) {
-    document.exitFullscreen().catch(() => {})
+    document.exitFullscreen().catch(() => {});
   } else {
-    el.requestFullscreen().catch(() => {})
+    el.requestFullscreen().catch(() => {});
   }
 }
 
@@ -403,52 +467,52 @@ function onResize() {
    * ResizeObserver 回调被 rAF 包过一层，总比 disconnect() 晚一拍：卸载流程跑完后
    * 这一帧的回调才被调度进来，此时图表已 dispose，resize() 会踩到 null canvas。
    */
-  if (unmounted) return
-  for (const c of Object.values(charts)) c.resize()
+  if (unmounted) return;
+  for (const c of Object.values(charts)) c.resize();
 }
 
 onMounted(async () => {
-  unmounted = false
-  await load()
-  await nextTick()
-  initCharts()
-  updateCharts()
+  unmounted = false;
+  await load();
+  await nextTick();
+  initCharts();
+  updateCharts();
   // 直接盯网格尺寸：窗口缩放、进/退全屏、侧栏折叠都会改它。
   // 比分别监听 window 与 fullscreenchange 更全，也不会漏掉非窗口原因引起的重排。
   // rAF 包裹是惯例 —— 在观察回调里同步改布局会触发 ResizeObserver 循环告警。
-  ro = new ResizeObserver(() => requestAnimationFrame(onResize))
-  if (gridRef.value) ro.observe(gridRef.value)
+  ro = new ResizeObserver(() => requestAnimationFrame(onResize));
+  if (gridRef.value) ro.observe(gridRef.value);
   // 主题色是逐条 setProperty（1 次主色 + 11 个梯度 + 深色类），会有十几条变更记录，
   // 防抖到一个批次里重建，避免连续 dispose/init 抖动
   themeObserver = new MutationObserver(() => {
-    if (themeTimer) clearTimeout(themeTimer)
-    themeTimer = setTimeout(retintCharts, 150)
-  })
+    if (themeTimer) clearTimeout(themeTimer);
+    themeTimer = setTimeout(retintCharts, 150);
+  });
   themeObserver.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ['class', 'style']
-  })
-  timer = setInterval(() => load(), POLL_MS)
-})
+    attributeFilter: ["class", "style"]
+  });
+  timer = setInterval(() => load(), POLL_MS);
+});
 
 onUnmounted(() => {
   // 顺序很重要：先立标志位再清理 —— 标志位挡住在飞行中的异步回调（load 的 await
   // 之后、onResize 的 rAF），清 timer/observer 只能阻止新的回调产生
-  unmounted = true
+  unmounted = true;
   if (timer) {
-    clearInterval(timer)
-    timer = null
+    clearInterval(timer);
+    timer = null;
   }
-  ro?.disconnect()
-  ro = null
-  themeObserver?.disconnect()
-  themeObserver = null
+  ro?.disconnect();
+  ro = null;
+  themeObserver?.disconnect();
+  themeObserver = null;
   if (themeTimer) {
-    clearTimeout(themeTimer)
-    themeTimer = null
+    clearTimeout(themeTimer);
+    themeTimer = null;
   }
-  disposeCharts()
-})
+  disposeCharts();
+});
 </script>
 
 <style scoped>
@@ -705,7 +769,11 @@ onUnmounted(() => {
 
 /* 用量过高转警示色（仍属自家主题色系） */
 .disk-fill.is-high {
-  background: linear-gradient(90deg, var(--warning-500, #e6a23c), var(--danger-500, #e55));
+  background: linear-gradient(
+    90deg,
+    var(--warning-500, #e6a23c),
+    var(--danger-500, #e55)
+  );
 }
 
 .empty-hint {

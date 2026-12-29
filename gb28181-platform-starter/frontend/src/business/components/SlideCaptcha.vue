@@ -22,19 +22,35 @@
         />
         <div v-if="result" class="sc-mask" :class="result">
           <el-icon :size="26">
-            <component :is="result === 'ok' ? 'CircleCheckFilled' : 'CircleCloseFilled'" />
+            <component
+              :is="result === 'ok' ? 'CircleCheckFilled' : 'CircleCloseFilled'"
+            />
           </el-icon>
-          <span>{{ result === 'ok' ? '验证通过' : '验证失败，请重试' }}</span>
+          <span>{{ result === "ok" ? "验证通过" : "验证失败，请重试" }}</span>
         </div>
-        <button type="button" class="sc-refresh" title="换一张" @click="fetchCaptcha">
+        <button
+          type="button"
+          class="sc-refresh"
+          title="换一张"
+          @click="fetchCaptcha"
+        >
           <el-icon><Refresh /></el-icon>
         </button>
       </div>
 
       <!-- 滑条 -->
-      <div ref="barEl" class="sc-bar" :class="barState" :style="{ width: boxWidth + 'px' }">
+      <div
+        ref="barEl"
+        class="sc-bar"
+        :class="barState"
+        :style="{ width: boxWidth + 'px' }"
+      >
         <div class="sc-bar-fill" :style="{ width: dragLeft + 'px' }" />
-        <div class="sc-handle" :style="{ left: dragLeft + 'px' }" @pointerdown.prevent="onDown">
+        <div
+          class="sc-handle"
+          :style="{ left: dragLeft + 'px' }"
+          @pointerdown.prevent="onDown"
+        >
           <el-icon><DArrowRight /></el-icon>
         </div>
         <span class="sc-tip">{{ tip }}</span>
@@ -48,8 +64,8 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { captchaApi } from '@biz/api'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { captchaApi } from "@biz/api";
 
 /**
  * 滑块验证码（tianai-captcha 协议，弹出式）。
@@ -68,70 +84,77 @@ import { captchaApi } from '@biz/api'
  */
 const props = defineProps({
   modelValue: { type: Boolean, default: false }
-})
-const emit = defineEmits(['update:modelValue', 'success'])
+});
+const emit = defineEmits(["update:modelValue", "success"]);
 
 const visible = computed({
   get: () => props.modelValue,
-  set: (v) => emit('update:modelValue', v)
-})
+  set: v => emit("update:modelValue", v)
+});
 
 /** 名义展示宽度（首次计算用）。实际一律以 boxWidth（DOM 实测）为准。 */
-const displayWidth = ref(320)
-const displayHeight = ref(160)
-const pieceDisplayWidth = ref(48)
+const displayWidth = ref(320);
+const displayHeight = ref(160);
+const pieceDisplayWidth = ref(48);
 
 /** 底图容器的实测宽度。换算坐标必须用它，不能用写死的 displayWidth。 */
-const boxWidth = ref(320)
+const boxWidth = ref(320);
 
 /** 服务端给的原始尺寸，用于把屏幕位移换算回原图坐标。 */
-const rawWidth = ref(600)
-const rawHeight = ref(360)
-const rawPieceWidth = ref(90)
+const rawWidth = ref(600);
+const rawHeight = ref(360);
+const rawPieceWidth = ref(90);
 
-const bg = ref('')
-const piece = ref('')
-const captchaId = ref('')
+const bg = ref("");
+const piece = ref("");
+const captchaId = ref("");
 
-const loading = ref(false)
-const dragLeft = ref(0)
-const result = ref('')
-const tip = ref('向右拖动滑块填充拼图')
-const barEl = ref(null)
+const loading = ref(false);
+const dragLeft = ref(0);
+const result = ref("");
+const tip = ref("向右拖动滑块填充拼图");
+const barEl = ref(null);
 
-const barState = computed(() => ({ 'is-ok': result.value === 'ok', 'is-fail': result.value === 'fail' }))
+const barState = computed(() => ({
+  "is-ok": result.value === "ok",
+  "is-fail": result.value === "fail"
+}));
 
-let dragging = false
-let startX = 0
-let startTime = 0
+let dragging = false;
+let startX = 0;
+let startTime = 0;
 /** 轨迹点：tianai 的校验器会看轨迹是否像人（有加减速、非匀速直线）。 */
-let track = []
-let lastPointAt = 0
+let track = [];
+let lastPointAt = 0;
 
 async function fetchCaptcha() {
-  result.value = ''
-  dragLeft.value = 0
-  tip.value = '向右拖动滑块填充拼图'
-  loading.value = true
+  result.value = "";
+  dragLeft.value = 0;
+  tip.value = "向右拖动滑块填充拼图";
+  loading.value = true;
   try {
-    const d = await captchaApi.gen('SLIDER')
+    const d = await captchaApi.gen("SLIDER");
     if (!d || !d.id) {
-      tip.value = '验证码加载失败，请点击右上角刷新'
-      return
+      tip.value = "验证码加载失败，请点击右上角刷新";
+      return;
     }
-    captchaId.value = d.id
-    bg.value = d.backgroundImage
-    piece.value = d.templateImage
-    rawWidth.value = d.backgroundImageWidth || 600
-    rawHeight.value = d.backgroundImageHeight || 360
-    rawPieceWidth.value = d.templateImageWidth || 90
+    captchaId.value = d.id;
+    bg.value = d.backgroundImage;
+    piece.value = d.templateImage;
+    rawWidth.value = d.backgroundImageWidth || 600;
+    rawHeight.value = d.backgroundImageHeight || 360;
+    rawPieceWidth.value = d.templateImageWidth || 90;
     // 图还没加载出来时先按名义宽度算一版，onBgLoad 会用实测值纠正
-    displayHeight.value = Math.round((displayWidth.value * rawHeight.value) / rawWidth.value)
-    pieceDisplayWidth.value = Math.round((displayWidth.value * rawPieceWidth.value) / rawWidth.value)
+    displayHeight.value = Math.round(
+      (displayWidth.value * rawHeight.value) / rawWidth.value
+    );
+    pieceDisplayWidth.value = Math.round(
+      (displayWidth.value * rawPieceWidth.value) / rawWidth.value
+    );
   } catch (e) {
-    tip.value = e.message || '验证码加载失败，请点击右上角刷新'
+    tip.value = e.message || "验证码加载失败，请点击右上角刷新";
   } finally {
-    loading.value = false
+    loading.value = false;
   }
 }
 
@@ -143,77 +166,81 @@ async function fetchCaptcha() {
  * 用错宽度会把坐标按比例算歪，表现为「明明对齐了却验证失败」。
  */
 function onBgLoad(ev) {
-  const img = ev.target
-  if (!img.naturalWidth || !img.naturalHeight) return
-  rawWidth.value = img.naturalWidth
-  rawHeight.value = img.naturalHeight
-  measure()
+  const img = ev.target;
+  if (!img.naturalWidth || !img.naturalHeight) return;
+  rawWidth.value = img.naturalWidth;
+  rawHeight.value = img.naturalHeight;
+  measure();
 }
 
 /** 重算展示尺寸：底图与拼图块都按容器宽度等比缩放，两者比例必须一致。 */
 function measure() {
-  const box = document.querySelector('.sc-pic')
-  const w = box ? box.getBoundingClientRect().width : 0
-  if (!w) return
-  boxWidth.value = w
-  displayHeight.value = Math.round((w * rawHeight.value) / rawWidth.value)
-  pieceDisplayWidth.value = Math.round((w * rawPieceWidth.value) / rawWidth.value)
+  const box = document.querySelector(".sc-pic");
+  const w = box ? box.getBoundingClientRect().width : 0;
+  if (!w) return;
+  boxWidth.value = w;
+  displayHeight.value = Math.round((w * rawHeight.value) / rawWidth.value);
+  pieceDisplayWidth.value = Math.round(
+    (w * rawPieceWidth.value) / rawWidth.value
+  );
 }
 
 function onDown(ev) {
-  if (result.value === 'ok' || loading.value) return
-  dragging = true
-  startX = ev.clientX
-  startTime = Date.now()
-  lastPointAt = startTime
-  track = []
-  pushTrack(0, startTime)
-  window.addEventListener('pointermove', onMove)
-  window.addEventListener('pointerup', onUp)
-  window.addEventListener('pointercancel', onUp)
+  if (result.value === "ok" || loading.value) return;
+  dragging = true;
+  startX = ev.clientX;
+  startTime = Date.now();
+  lastPointAt = startTime;
+  track = [];
+  pushTrack(0, startTime);
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+  window.addEventListener("pointercancel", onUp);
 }
 
 function onMove(ev) {
-  if (!dragging || !barEl.value) return
-  const max = barEl.value.clientWidth - handleWidth()
-  const next = Math.min(Math.max(0, ev.clientX - startX), max)
-  dragLeft.value = next
-  tip.value = '松开后自动校验'
-  const now = Date.now()
+  if (!dragging || !barEl.value) return;
+  const max = barEl.value.clientWidth - handleWidth();
+  const next = Math.min(Math.max(0, ev.clientX - startX), max);
+  dragLeft.value = next;
+  tip.value = "松开后自动校验";
+  const now = Date.now();
   // 采样节流：每 16ms 记一个点就够了，太多会被当成脚本
   if (now - lastPointAt >= 16) {
-    lastPointAt = now
-    pushTrack(next, now)
+    lastPointAt = now;
+    pushTrack(next, now);
   }
 }
 
 function pushTrack(left, now) {
   track.push({
     x: round((left * rawWidth.value) / boxWidth.value),
-    y: round((displayHeight.value / 2) * rawHeight.value / displayHeight.value),
+    y: round(
+      ((displayHeight.value / 2) * rawHeight.value) / displayHeight.value
+    ),
     t: now - startTime,
-    type: 'move'
-  })
+    type: "move"
+  });
 }
 
 async function onUp() {
-  if (!dragging) return
-  dragging = false
-  window.removeEventListener('pointermove', onMove)
-  window.removeEventListener('pointerup', onUp)
-  window.removeEventListener('pointercancel', onUp)
+  if (!dragging) return;
+  dragging = false;
+  window.removeEventListener("pointermove", onMove);
+  window.removeEventListener("pointerup", onUp);
+  window.removeEventListener("pointercancel", onUp);
   if (dragLeft.value <= 0) {
-    tip.value = '向右拖动滑块填充拼图'
-    return
+    tip.value = "向右拖动滑块填充拼图";
+    return;
   }
-  await verify()
+  await verify();
 }
 
 async function verify() {
-  loading.value = true
-  tip.value = '校验中…'
-  const stopTime = Date.now()
-  pushTrack(dragLeft.value, stopTime)
+  loading.value = true;
+  tip.value = "校验中…";
+  const stopTime = Date.now();
+  pushTrack(dragLeft.value, stopTime);
   try {
     const res = await captchaApi.check({
       id: captchaId.value,
@@ -229,39 +256,39 @@ async function verify() {
         top: 0,
         trackList: track
       }
-    })
+    });
     if (res && res.id) {
-      result.value = 'ok'
-      tip.value = '验证通过'
-      emit('success', res.id)
-      setTimeout(() => (visible.value = false), 600)
+      result.value = "ok";
+      tip.value = "验证通过";
+      emit("success", res.id);
+      setTimeout(() => (visible.value = false), 600);
     } else {
-      result.value = 'fail'
-      tip.value = '验证失败，请重试'
-      setTimeout(fetchCaptcha, 900)
+      result.value = "fail";
+      tip.value = "验证失败，请重试";
+      setTimeout(fetchCaptcha, 900);
     }
   } catch (e) {
-    result.value = 'fail'
-    tip.value = e.message || '验证失败，请重试'
-    setTimeout(fetchCaptcha, 900)
+    result.value = "fail";
+    tip.value = e.message || "验证失败，请重试";
+    setTimeout(fetchCaptcha, 900);
   } finally {
-    loading.value = false
+    loading.value = false;
   }
 }
 
 function handleWidth() {
-  const el = barEl.value?.querySelector('.sc-handle')
-  return el ? el.offsetWidth : 40
+  const el = barEl.value?.querySelector(".sc-handle");
+  return el ? el.offsetWidth : 40;
 }
 
 function round(v) {
-  return Math.round(v * 100) / 100
+  return Math.round(v * 100) / 100;
 }
 
 /** 打开时取一张新图；关闭时清干净，避免下次进来看到上次的结果。 */
-watch(visible, (v) => {
-  if (v) fetchCaptcha()
-})
+watch(visible, v => {
+  if (v) fetchCaptcha();
+});
 
 /**
  * 窗口尺寸变化时重测。
@@ -270,28 +297,28 @@ watch(visible, (v) => {
  * 图会跟着变宽变窄，而换算基准还停在旧值，后续拖动就会算错坐标。
  */
 function onResize() {
-  if (visible.value && bg.value) measure()
+  if (visible.value && bg.value) measure();
 }
 
 onMounted(() => {
-  window.addEventListener('resize', onResize)
-})
+  window.addEventListener("resize", onResize);
+});
 
 function onClosed() {
-  bg.value = ''
-  piece.value = ''
-  captchaId.value = ''
-  dragLeft.value = 0
-  result.value = ''
-  track = []
+  bg.value = "";
+  piece.value = "";
+  captchaId.value = "";
+  dragLeft.value = 0;
+  result.value = "";
+  track = [];
 }
 
 onBeforeUnmount(() => {
-  window.removeEventListener('pointermove', onMove)
-  window.removeEventListener('pointerup', onUp)
-  window.removeEventListener('pointercancel', onUp)
-  window.removeEventListener('resize', onResize)
-})
+  window.removeEventListener("pointermove", onMove);
+  window.removeEventListener("pointerup", onUp);
+  window.removeEventListener("pointercancel", onUp);
+  window.removeEventListener("resize", onResize);
+});
 </script>
 
 <style scoped>

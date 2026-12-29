@@ -76,7 +76,7 @@ export const remainingPaths = Object.keys(remainingRouter).map(v => {
 
 /** 创建路由实例 */
 export const router: Router = createRouter({
-  history: getHistoryMode(import.meta.env.VITE_ROUTER_HISTORY),
+  history: getHistoryMode(import.meta.env.VITE_ROUTER_HISTORY || "h5"),
   routes: constantRoutes.concat(...(remainingRouter as any)),
   strict: true,
   scrollBehavior(to, from, savedPosition) {
@@ -154,14 +154,14 @@ router.beforeEach((to: ToRouteType, _from, next) => {
     });
   }
   /**
- * 已登录时不要再回到登录页。
- *
- * <p>只针对 `/login`：分享页（`/share/:token`、`/play`）虽然也在白名单里，
- * 但已登录的人点开分享链接是正常操作，把他也按回原页面会让人以为链接失效。
- */
-function toCorrectRoute() {
-  to.path === "/login" ? next(_from.fullPath) : next();
-}
+   * 已登录时不要再回到登录页。
+   *
+   * <p>只针对 `/login`：分享页（`/share/:token`、`/play`）虽然也在白名单里，
+   * 但已登录的人点开分享链接是正常操作，把他也按回原页面会让人以为链接失效。
+   */
+  function toCorrectRoute() {
+    to.path === "/login" ? next(_from.fullPath) : next();
+  }
   if (Cookies.get(multipleTabsKey) && userInfo) {
     // 无权限跳转403页面
     if (to.meta?.roles && !isOneOfArray(to.meta?.roles, userInfo?.roles)) {

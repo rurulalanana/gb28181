@@ -1,4 +1,4 @@
-import { computed } from 'vue'
+import { computed } from "vue";
 
 /**
  * 播放状态 → Element Plus 标签类型的统一映射。
@@ -13,10 +13,10 @@ import { computed } from 'vue'
  */
 export function usePlayerStateType(state) {
   return computed(() => {
-    const text = state?.value || ''
-    if (text === '播放中') return 'success'
-    if (text.includes('失败') || text.includes('异常')) return 'danger'
-    if (text.includes('中断') || text.includes('超时')) return 'danger'
-    return 'info'
-  })
+    const text = state?.value || "";
+    if (text === "播放中") return "success";
+    if (text.includes("失败") || text.includes("异常")) return "danger";
+    if (text.includes("中断") || text.includes("超时")) return "danger";
+    return "info";
+  });
 }

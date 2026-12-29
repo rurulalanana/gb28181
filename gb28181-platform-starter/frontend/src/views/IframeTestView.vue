@@ -3,8 +3,10 @@
     <header class="ft-head">
       <h1>iframe 嵌入测试</h1>
       <p class="ft-sub">
-        对齐 CMS 的 <code>play.html?serial=&amp;code=&amp;aspect=&amp;stretch=</code>。
-        左边是参数，右边是实时渲染的 iframe —— 它怎么显示，别人嵌到站里就怎么显示。
+        对齐 CMS 的
+        <code>play.html?serial=&amp;code=&amp;aspect=&amp;stretch=</code>。
+        左边是参数，右边是实时渲染的 iframe ——
+        它怎么显示，别人嵌到站里就怎么显示。
       </p>
     </header>
 
@@ -36,14 +38,20 @@
       <div class="ft-row">
         <label class="ft-label">serial</label>
         <div class="ft-field">
-          <el-input v-model="serial" placeholder="设备编码，如 34020000002000000006" />
+          <el-input
+            v-model="serial"
+            placeholder="设备编码，如 34020000002000000006"
+          />
         </div>
       </div>
 
       <div class="ft-row">
         <label class="ft-label">code</label>
         <div class="ft-field">
-          <el-input v-model="code" placeholder="通道编码，如 34020000001310000002" />
+          <el-input
+            v-model="code"
+            placeholder="通道编码，如 34020000001310000002"
+          />
         </div>
       </div>
 
@@ -51,8 +59,12 @@
         <label class="ft-label">aspect</label>
         <div class="ft-field">
           <el-radio-group v-model="aspect">
-            <el-radio-button value="">默认（带标题栏与分享面板）</el-radio-button>
-            <el-radio-button value="fullscreen">fullscreen（只留画面）</el-radio-button>
+            <el-radio-button value=""
+              >默认（带标题栏与分享面板）</el-radio-button
+            >
+            <el-radio-button value="fullscreen"
+              >fullscreen（只留画面）</el-radio-button
+            >
           </el-radio-group>
         </div>
       </div>
@@ -77,7 +89,11 @@
           <el-input v-model="h" style="width: 110px" placeholder="高">
             <template #append>px</template>
           </el-input>
-          <el-radio-group v-model="sizePreset" size="small" @change="applyPreset">
+          <el-radio-group
+            v-model="sizePreset"
+            size="small"
+            @change="applyPreset"
+          >
             <el-radio-button value="640x360">640×360</el-radio-button>
             <el-radio-button value="960x540">960×540</el-radio-button>
             <el-radio-button value="400x400">400×400（方形）</el-radio-button>
@@ -87,7 +103,8 @@
 
       <div class="ft-row ft-actions">
         <el-button type="primary" :disabled="!url" @click="apply">
-          <el-icon><Refresh /></el-icon> 重新加载
+          <el-icon><Refresh /></el-icon>
+          {{ frameSrc ? "重新加载" : "加载预览" }}
         </el-button>
         <el-button :disabled="!url" @click="openNewTab">
           <el-icon><TopRight /></el-icon> 新窗口打开
@@ -103,10 +120,10 @@
 
     <section class="ft-panel">
       <div class="ft-code-head">访问地址</div>
-      <div class="ft-code">{{ url || '（填好 serial 与 code 后生成）' }}</div>
+      <div class="ft-code">{{ url || "（填好 serial 与 code 后生成）" }}</div>
 
       <div class="ft-code-head ft-mt">iframe 嵌入代码</div>
-      <div class="ft-code">{{ frameCode || '（同上）' }}</div>
+      <div class="ft-code">{{ frameCode || "（同上）" }}</div>
     </section>
 
     <section class="ft-panel">
@@ -126,7 +143,9 @@
           allow="autoplay; fullscreen; microphone; encrypted-media"
           style="border: 0"
         />
-        <div v-else class="ft-empty">填好 serial 与 code 后这里会出现画面</div>
+        <div v-else class="ft-empty">
+          选择通道或填写设备和通道编码，再点击加载预览
+        </div>
       </div>
     </section>
 
@@ -134,29 +153,30 @@
       <div class="ft-code-head">自检清单</div>
       <ol>
         <li>
-          <b>画面出得来吗</b>：出不来先看 iframe 里的提示文字。若是
-          「缺少 serial 参数」，说明参数没拼上；若是「获取通道信息失败」，
-          说明后端 <code>/api/v1/share/live</code> 拿不到该通道。
+          <b>画面出得来吗</b>：出不来先看 iframe 里的提示文字。若是 「缺少
+          serial 参数」，说明参数没拼上；若是「获取通道信息失败」， 说明后端
+          <code>/api/v1/share/live</code> 拿不到该通道。
         </li>
         <li>
           <b>控制栏点得动吗</b>：浏览器要求 iframe 带
           <code>allow="autoplay"</code> 才能自动起播、带
-          <code>allowfullscreen</code> 才能全屏。缺这两项时表现为
-          「画面空白 / 点全屏没反应」。
+          <code>allowfullscreen</code> 才能全屏。缺这两项时表现为 「画面空白 /
+          点全屏没反应」。
         </li>
         <li>
           <b>跨域有问题吗</b>：本页与 iframe 同源，所以测不出跨域限制。
-          真正嵌到别人的域名下时，flv.js 走 WebSocket 不受同源限制，
-          但<b>摄像头推流的媒体端口（ZLM 8081）必须对方浏览器能直连</b> ——
-          这是最常见的「本地好、嵌出去白屏」原因。
+          真正嵌到别人的域名下时，flv.js 走 WebSocket 不受同源限制， 但<b
+            >摄像头推流的媒体端口（ZLM 8081）必须对方浏览器能直连</b
+          >
+          —— 这是最常见的「本地好、嵌出去白屏」原因。
         </li>
         <li>
           <b>aspect=fullscreen 生效吗</b>：勾上后 iframe 里应当只剩画面，
           没有顶部标题栏、没有下方的分享卡片。
         </li>
         <li>
-          <b>stretch=yes 生效吗</b>：把 iframe 改成方形（400×400）后对比 ——
-          no 时画面上下留黑边，yes 时铺满但画面会被拉扁。
+          <b>stretch=yes 生效吗</b>：把 iframe 改成方形（400×400）后对比 —— no
+          时画面上下留黑边，yes 时铺满但画面会被拉扁。
         </li>
       </ol>
     </section>
@@ -164,68 +184,76 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { computed, onMounted, ref } from "vue";
+import { ElMessage } from "element-plus";
+import { getToken } from "@/utils/auth";
 
 /**
  * iframe 嵌入测试页。分享页的嵌入代码是给别人用的，「嵌进去长什么样」在主框架里看不到
  * （主框架有侧栏和留白，iframe 是固定小窗口）。这里用真实的 <iframe> 按用户填的尺寸渲染同一份地址。
  * 参数对齐 CMS 的 play.html?serial=&code=&aspect=&stretch=。
  */
-const channels = ref([])
-const picked = ref('')
+const channels = ref([]);
+const picked = ref("");
 
-const serial = ref('')
-const code = ref('')
-const aspect = ref('fullscreen')
-const stretch = ref('')
+const serial = ref("");
+const code = ref("");
+const aspect = ref("fullscreen");
+const stretch = ref("");
 
-const w = ref(640)
-const h = ref(360)
-const sizePreset = ref('640x360')
+const w = ref(640);
+const h = ref(360);
+const sizePreset = ref("640x360");
 
-/** 实际用于 iframe 的地址（只有点「重新加载」或初次进入才变）。 */
-const frameSrc = ref('')
+/** 实际用于 iframe 的地址（只有点击加载才变）。 */
+const frameSrc = ref("");
 
 /**
  * 组装目标地址。用 location.origin 而不是后端给的地址：iframe 要嵌的就是
  * 当前访问的这个入口（平台可能同时有内网/公网两个域名）。
  */
 const url = computed(() => {
-  if (typeof window === 'undefined') return ''
-  const s = serial.value.trim()
-  const c = code.value.trim()
-  if (!s || !c) return ''
-  const q = new URLSearchParams({ serial: s, code: c })
-  if (aspect.value) q.set('aspect', aspect.value)
-  if (stretch.value) q.set('stretch', stretch.value)
-  return `${window.location.origin}/play?${q.toString()}`
-})
+  if (typeof window === "undefined") return "";
+  const s = serial.value.trim();
+  const c = code.value.trim();
+  if (!s || !c) return "";
+  const q = new URLSearchParams({ serial: s, code: c });
+  if (aspect.value) q.set("aspect", aspect.value);
+  if (stretch.value) q.set("stretch", stretch.value);
+  return `${window.location.origin}/play?${q.toString()}`;
+});
 
 /** 生成的嵌入代码（与分享页里「iframe」那一行同样的写法，含 title）。 */
 const frameCode = computed(() => {
-  if (!url.value) return ''
-  return `<iframe src="${url.value}" width="${w.value}" height="${h.value}" `
-    + `title="视频直播" allowfullscreen `
-    + `allow="autoplay; fullscreen; microphone;" style="border:0"></iframe>`
-})
+  if (!url.value) return "";
+  return (
+    `<iframe src="${url.value}" width="${w.value}" height="${h.value}" ` +
+    `title="视频直播" allowfullscreen ` +
+    `allow="autoplay; fullscreen; microphone;" style="border:0"></iframe>`
+  );
+});
 
 function onPick(v) {
-  if (!v) return
-  const [s, c] = v.split('/')
-  serial.value = s || ''
-  code.value = c || ''
+  if (!v) {
+    serial.value = "";
+    code.value = "";
+    frameSrc.value = "";
+    return;
+  }
+  const [s, c] = v.split("/");
+  serial.value = s || "";
+  code.value = c || "";
 }
 
 function applyPreset(v) {
-  const [pw, ph] = String(v).split('x').map(Number)
+  const [pw, ph] = String(v).split("x").map(Number);
   if (pw > 0 && ph > 0) {
-    w.value = pw
-    h.value = ph
+    w.value = pw;
+    h.value = ph;
   }
 }
 
-const frameEl = ref(null)
+const frameEl = ref(null);
 
 /**
  * 重新加载预览。尺寸是响应式的，改宽高会立即重排，不需要重载。
@@ -236,85 +264,84 @@ const frameEl = ref(null)
  * 同源时 replace() 会走完整卸载流程；跨域读不到 contentWindow，退回改 src。
  */
 function apply() {
-  const next = url.value
-  const same = next === frameSrc.value
+  const next = url.value;
+  const same = next === frameSrc.value;
   if (same && frameEl.value) {
     // 地址没变：直接让文档重载（比换 src 更接近「刷新一下」）
     try {
-      frameEl.value.contentWindow.location.reload()
-      return
+      frameEl.value.contentWindow.location.reload();
+      return;
     } catch (e) {
       // 跨域读不到 contentWindow：走下面的 src 重设
     }
   }
-  frameSrc.value = next
+  frameSrc.value = next;
   /*
    * 地址变了但只想「换内容」不想「换元素」：直接改 src。
    * 保留 key 只在首次挂载时用 —— 之后不再 bump，避免销毁重建。
    */
   if (frameEl.value && next) {
     try {
-      frameEl.value.contentWindow.location.replace(next)
+      frameEl.value.contentWindow.location.replace(next);
     } catch (e) {
-      frameEl.value.src = next
+      frameEl.value.src = next;
     }
   }
 }
 
 function openNewTab() {
-  if (url.value) window.open(url.value, '_blank', 'noopener')
+  if (url.value) window.open(url.value, "_blank", "noopener");
 }
 
 /** 复制文本（带非安全上下文兜底，http+IP 下 navigator.clipboard 不可用）。 */
 async function copy(text, what) {
-  if (!text) return
+  if (!text) return;
   try {
     if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-      ElMessage.success(`已复制${what}`)
-      return
+      await navigator.clipboard.writeText(text);
+      ElMessage.success(`已复制${what}`);
+      return;
     }
   } catch (e) {
     // 权限被拒：走兜底
   }
   try {
-    const ta = document.createElement('textarea')
-    ta.value = text
-    ta.style.position = 'fixed'
-    ta.style.opacity = '0'
-    document.body.appendChild(ta)
-    ta.select()
-    const ok = document.execCommand('copy')
-    ta.remove()
-    if (ok) ElMessage.success(`已复制${what}`)
-    else ElMessage.warning('复制失败，请手动选中')
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    if (ok) ElMessage.success(`已复制${what}`);
+    else ElMessage.warning("复制失败，请手动选中");
   } catch (e) {
-    ElMessage.warning('复制失败，请手动选中')
+    ElMessage.warning("复制失败，请手动选中");
   }
 }
 
 onMounted(async () => {
-  // 先给一组可用的默认值（生产环境上这两个通道实测可播）
-  serial.value = '34020000002000000006'
-  code.value = '34020000001310000002'
-  apply()
-
   /*
    * 必须用原生 fetch 而不是 deviceApi.channelList：共享 http 封装在 code=401 时
    * 会 router.push('/login')，本页常常未登录打开（排查工具），会被直接踢去登录页。
    * 通道列表只是「省得手抄编码」的便利功能，拿不到就静默降级。
    */
   try {
-    const res = await fetch('/api/v1/device/channellist?start=0&limit=200')
-    const body = await res.json().catch(() => null)
+    const token = getToken()?.accessToken;
+    if (!token) return;
+    const res = await fetch("/api/v1/device/channellist?start=0&limit=200", {
+      headers: { Authorization: token }
+    });
+    const body = await res.json().catch(() => null);
     if (body && body.code === 0) {
-      const d = body.data || {}
-      channels.value = d.channelList || d.list || []
+      const d = body.data || {};
+      channels.value = d.channelList || d.list || [];
     }
   } catch (e) {
-    channels.value = []
+    channels.value = [];
   }
-})
+});
 </script>
 
 <style scoped>
@@ -443,7 +470,8 @@ onMounted(async () => {
   display: flex;
   justify-content: center;
   padding: var(--sp-4);
-  background: repeating-conic-gradient(#f2f4f7 0% 25%, #ffffff 0% 50%) 50% / 16px 16px;
+  background: repeating-conic-gradient(#f2f4f7 0% 25%, #ffffff 0% 50%) 50% /
+    16px 16px;
   border: 1px dashed var(--ink-300);
   border-radius: 4px;
   overflow: auto;

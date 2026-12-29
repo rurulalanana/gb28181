@@ -490,7 +490,8 @@ function openMenu(tag, e) {
   const menuMinWidth = 140;
   const viewportW = window.innerWidth;
   const viewportH = window.innerHeight;
-  const visibleCount = tagsViews.slice(0, 6).filter(item => item.show).length || 1;
+  const visibleCount =
+    tagsViews.slice(0, 6).filter(item => item.show).length || 1;
   const menuHeight = visibleCount * 32 + 12;
   const left = Math.min(e.clientX + 4, viewportW - menuMinWidth - 8);
   const top =

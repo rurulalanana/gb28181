@@ -1,8 +1,8 @@
-import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
-import { ElMessage, ElNotification } from 'element-plus'
-import { playbackApi } from '@biz/api'
-import { downloadFile } from '@biz/utils/download'
+import { defineStore } from "pinia";
+import { computed, ref } from "vue";
+import { ElMessage, ElNotification } from "element-plus";
+import { playbackApi } from "@biz/api";
+import { downloadFile } from "@biz/utils/download";
 
 /**
  * 后台下载任务（全局）。
@@ -12,78 +12,78 @@ import { downloadFile } from '@biz/utils/download'
  * 任务由服务端 DownloadService 持有，前端只定时拉列表，切页面/刷新都不影响；
  * 轮询放单例 store，未登录或无任务时停止以免空转。
  */
-export const useDownloadStore = defineStore('download', () => {
+export const useDownloadStore = defineStore("download", () => {
   /** 全部任务（进行中在前，已完成在后）。 */
-  const tasks = ref([])
-  const running = computed(() => tasks.value.filter((t) => !t.finished))
-  const done = computed(() => tasks.value.filter((t) => t.finished))
-  const runningCount = computed(() => running.value.length)
+  const tasks = ref([]);
+  const running = computed(() => tasks.value.filter(t => !t.finished));
+  const done = computed(() => tasks.value.filter(t => t.finished));
+  const runningCount = computed(() => running.value.length);
 
-  let timer = null
+  let timer = null;
   /** 已经提示过完成的任务，避免每轮轮询重复弹通知。 */
-  const notified = new Set()
+  const notified = new Set();
   /** 是否已经完整拉过一次列表（用于区分「历史任务」与「本次新完成」）。 */
-  let startedAtTracked = false
+  let startedAtTracked = false;
 
   /** 拉一次任务列表。 */
   async function refresh() {
     try {
-      const data = await playbackApi.downloadList()
-      tasks.value = Array.isArray(data) ? data : []
-      notifyFinished()
-    } catch (e) {
+      const data = await playbackApi.downloadList();
+      tasks.value = Array.isArray(data) ? data : [];
+      notifyFinished();
+    } catch {
       /*
        * 后台轮询失败（未登录/服务重启）不弹错误，清空列表等下次成功自然恢复。
        */
-      tasks.value = []
+      tasks.value = [];
     }
   }
 
   /** 任务刚从「进行中」变成「完成」时弹一条通知（含一键保存）。 */
   function notifyFinished() {
     for (const t of tasks.value) {
-      if (!t.finished || notified.has(t.taskId)) continue
-      notified.add(t.taskId)
+      if (!t.finished || notified.has(t.taskId)) continue;
+      notified.add(t.taskId);
       // 首次拉取时列表里可能已有历史完成任务，那些不弹（notified 是空集才会全弹）
-      if (!startedAtTracked) continue
+      if (!startedAtTracked) continue;
       if (t.ok) {
         ElNotification.success({
-          title: '录像下载完成',
-          message: `${t.channelName || t.channelId} · ${t.fileName || ''}`,
+          title: "录像下载完成",
+          message: `${t.channelName || t.channelId} · ${t.fileName || ""}`,
           duration: 8000,
           onClick: () => saveTask(t)
-        })
+        });
       } else {
         ElNotification.warning({
-          title: '录像下载未完成',
-          message: `${t.channelName || t.channelId}：${t.message || '未知原因'}`,
+          title: "录像下载未完成",
+          message: `${t.channelName || t.channelId}：${t.message || "未知原因"}`,
           duration: 8000
-        })
+        });
       }
     }
   }
 
   /** 是否已经完整拉过一次列表（用于区分「历史任务」与「本次新完成」）。 */
   function markTracked() {
-    startedAtTracked = true
+    startedAtTracked = true;
   }
 
   /** 开始轮询（应用启动时调用一次即可）。 */
   function startPolling() {
-    if (timer) return
-    refresh().finally(markTracked)
-    timer = setInterval(refresh, 3000)
+    if (timer) return;
+    refresh().finally(markTracked);
+    timer = setInterval(refresh, 3000);
   }
 
   /** 停止轮询（登出时调用）。 */
   function stopPolling() {
     if (timer) {
-      clearInterval(timer)
-      timer = null
+      clearInterval(timer);
+      timer = null;
     }
-    tasks.value = []
-    notified.clear()
-    startedAtTracked = false
+    tasks.value = [];
+    notified.clear();
+    startedAtTracked = false;
   }
 
   /**
@@ -114,7 +114,7 @@ export const useDownloadStore = defineStore('download', () => {
         endtime: opts.endtime,
         download: true,
         downloadSpeed: opts.speed
-      })
+      });
       await playbackApi.downloadStart({
         streamid: `${opts.serial}/${opts.code}_playback`,
         duration: opts.duration,
@@ -128,48 +128,56 @@ export const useDownloadStore = defineStore('download', () => {
         name: opts.name,
         starttime: opts.starttime,
         endtime: opts.endtime
-      })
-      await refresh()
-      return true
+      });
+      await refresh();
+      return true;
     } catch (e) {
-      ElMessage.error(e.message || '下载启动失败')
-      return false
+      ElMessage.error(e.message || "下载启动失败");
+      return false;
     }
   }
 
   /** 取消一个进行中的任务。 */
   async function cancel(task) {
     try {
-      await playbackApi.downloadCancel({ streamid: task.taskId })
-      await refresh()
-      ElMessage.success('已取消下载')
+      await playbackApi.downloadCancel({ streamid: task.taskId });
+      await refresh();
+      ElMessage.success("已取消下载");
     } catch (e) {
-      ElMessage.error(e.message || '取消失败')
+      ElMessage.error(e.message || "取消失败");
     }
   }
 
   /** 从列表移除一条已完成记录（不删磁盘文件）。 */
   async function remove(task) {
     try {
-      await playbackApi.downloadRemove({ taskid: task.taskId })
-      await refresh()
+      await playbackApi.downloadRemove({ taskid: task.taskId });
+      await refresh();
     } catch (e) {
-      ElMessage.error(e.message || '移除失败')
+      ElMessage.error(e.message || "移除失败");
     }
   }
 
   /** 保存已完成的任务到本地。 */
   function saveTask(task) {
     if (!task?.url) {
-      ElMessage.warning('该任务还没有可下载的文件')
-      return
+      ElMessage.warning("该任务还没有可下载的文件");
+      return;
     }
-    downloadFile(task.url, task.fileName)
+    downloadFile(task.url, task.fileName);
   }
 
   return {
-    tasks, running, done, runningCount,
-    refresh, startPolling, stopPolling,
-    start, cancel, remove, saveTask
-  }
-})
+    tasks,
+    running,
+    done,
+    runningCount,
+    refresh,
+    startPolling,
+    stopPolling,
+    start,
+    cancel,
+    remove,
+    saveTask
+  };
+});

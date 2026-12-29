@@ -21,20 +21,50 @@
               ready 判断：首次加载完成前不显示任何状态标签。否则会先闪一下
               「未启用」（enabled 的初始值），数据回来才变 —— 用户会以为真没启用。
             -->
-            <el-tag v-if="!ready" key="loading" size="small" type="info" effect="plain">
+            <el-tag
+              v-if="!ready"
+              key="loading"
+              size="small"
+              type="info"
+              effect="plain"
+            >
               加载中
             </el-tag>
-            <el-tag v-else-if="!enabled" key="off" size="small" type="info" effect="plain">未启用</el-tag>
-            <el-tag v-else-if="!available" key="nomodel" size="small" type="warning" effect="plain">
+            <el-tag
+              v-else-if="!enabled"
+              key="off"
+              size="small"
+              type="info"
+              effect="plain"
+              >未启用</el-tag
+            >
+            <el-tag
+              v-else-if="!available"
+              key="nomodel"
+              size="small"
+              type="warning"
+              effect="plain"
+            >
               无可用模型
             </el-tag>
-            <el-tag v-else key="model" size="small" type="success" effect="plain">
+            <el-tag
+              v-else
+              key="model"
+              size="small"
+              type="success"
+              effect="plain"
+            >
               {{ modelLabel }}
             </el-tag>
-            <span v-if="meta.fps">帧率 <b>{{ meta.fps }}</b> fps</span>
-            <span v-if="meta.confidenceThreshold">置信度阈值 <b>{{ meta.confidenceThreshold }}</b></span>
+            <span v-if="meta.fps"
+              >帧率 <b>{{ meta.fps }}</b> fps</span
+            >
+            <span v-if="meta.confidenceThreshold"
+              >置信度阈值 <b>{{ meta.confidenceThreshold }}</b></span
+            >
             <span>
-              已配置 <b>{{ rows.length }}</b> 路 · 运行中 <b class="is-running">{{ runningCount }}</b> 路
+              已配置 <b>{{ rows.length }}</b> 路 · 运行中
+              <b class="is-running">{{ runningCount }}</b> 路
             </span>
           </div>
         </div>
@@ -76,7 +106,7 @@
 
         <el-table-column label="所属设备" min-width="180">
           <template #default="{ row }">
-            <span class="mono text-muted">{{ row.deviceId || '—' }}</span>
+            <span class="mono text-muted">{{ row.deviceId || "—" }}</span>
           </template>
         </el-table-column>
 
@@ -96,7 +126,9 @@
 
         <el-table-column label="当前画面" width="150" align="center">
           <template #default="{ row }">
-            <span v-if="summaryOf(row)" class="counts">{{ summaryOf(row) }}</span>
+            <span v-if="summaryOf(row)" class="counts">{{
+              summaryOf(row)
+            }}</span>
             <span v-else class="text-muted">—</span>
           </template>
         </el-table-column>
@@ -115,7 +147,7 @@
               :disabled="!canWrite"
               placeholder="未设置"
               style="width: 100%"
-              @change="(v) => changeScenario(row, v)"
+              @change="v => changeScenario(row, v)"
             >
               <el-option
                 v-for="s in scenarios"
@@ -146,9 +178,16 @@
           </template>
         </el-table-column>
 
-        <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip>
+        <el-table-column
+          prop="remark"
+          label="备注"
+          min-width="160"
+          show-overflow-tooltip
+        >
           <template #default="{ row }">
-            <span :class="{ 'text-muted': !row.remark }">{{ row.remark || '—' }}</span>
+            <span :class="{ 'text-muted': !row.remark }">{{
+              row.remark || "—"
+            }}</span>
           </template>
         </el-table-column>
 
@@ -157,7 +196,12 @@
             <el-button link type="primary" @click="goPreview(row)">
               <el-icon><VideoCamera /></el-icon> 预览
             </el-button>
-            <el-button link type="danger" :disabled="!canWrite" @click="remove(row)">
+            <el-button
+              link
+              type="danger"
+              :disabled="!canWrite"
+              @click="remove(row)"
+            >
               <el-icon><Delete /></el-icon> 移除
             </el-button>
           </template>
@@ -171,7 +215,8 @@
       <div class="vision-foot">
         <span class="text-muted">
           提示：这里配置的是<b>长期开启</b>检测的通道。只想临时看一眼某个通道，
-          直接在「通道管理 → 播放」或「实时预览」的弹窗里点 AI 检测即可，不会写进本列表。
+          直接在「通道管理 → 播放」或「实时预览」的弹窗里点 AI
+          检测即可，不会写进本列表。
         </span>
       </div>
     </el-card>
@@ -181,7 +226,12 @@
       不用穿梭框（transfer）：通道多时左右两栏都要滚，且看不到「已选哪些」的全貌。
       表格 + 复选 + 顶部搜索框，能一次看清状态并批量勾选。
     -->
-    <el-dialog v-model="pickerDialog" title="添加检测通道" width="880px" top="7vh">
+    <el-dialog
+      v-model="pickerDialog"
+      title="添加检测通道"
+      width="880px"
+      top="7vh"
+    >
       <div class="picker-bar">
         <el-input
           v-model="pickerQuery"
@@ -190,13 +240,11 @@
           style="width: 260px"
           @keyup.enter="() => {}"
         >
-          <template #prefix><el-icon><Search /></el-icon></template>
+          <template #prefix
+            ><el-icon><Search /></el-icon
+          ></template>
         </el-input>
-        <el-checkbox
-          v-model="onlyOnline"
-          label="只看在线"
-          size="small"
-        />
+        <el-checkbox v-model="onlyOnline" label="只看在线" size="small" />
         <span class="picker-bar-spacer" />
         <!--
           场景选择放在这里而不是每行一个：批量添加时通常是「把这几路都配成人形检测」，
@@ -234,7 +282,11 @@
         stripe
         @selection-change="onPickChange"
       >
-        <el-table-column type="selection" width="46" :selectable="isSelectable" />
+        <el-table-column
+          type="selection"
+          width="46"
+          :selectable="isSelectable"
+        />
         <el-table-column label="通道" min-width="230">
           <template #default="{ row }">
             <div class="ch-cell">
@@ -245,19 +297,21 @@
         </el-table-column>
         <el-table-column label="所属设备" min-width="170">
           <template #default="{ row }">
-            <span class="mono text-muted">{{ row.deviceId || '—' }}</span>
+            <span class="mono text-muted">{{ row.deviceId || "—" }}</span>
           </template>
         </el-table-column>
         <el-table-column label="在线" width="80" align="center">
           <template #default="{ row }">
             <span class="state" :class="row.online ? 'is-ok' : 'is-off'">
-              <i class="state-dot" />{{ row.online ? '在线' : '离线' }}
+              <i class="state-dot" />{{ row.online ? "在线" : "离线" }}
             </span>
           </template>
         </el-table-column>
         <el-table-column label="状态" width="110" align="center">
           <template #default="{ row }">
-            <el-tag v-if="row.added" size="small" type="success" effect="plain">已添加</el-tag>
+            <el-tag v-if="row.added" size="small" type="success" effect="plain"
+              >已添加</el-tag
+            >
             <span v-else class="text-muted">—</span>
           </template>
         </el-table-column>
@@ -287,15 +341,15 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import { confirmAction } from '@biz/utils/confirm'
-import { deviceApi, visionApi } from '@biz/api'
-import { useAuthStore } from '@biz/stores/auth'
+import { computed, onMounted, reactive, ref } from "vue";
+import { useRouter } from "vue-router";
+import { ElMessage } from "element-plus";
+import { confirmAction } from "@biz/utils/confirm";
+import { deviceApi, visionApi } from "@biz/api";
+import { useAuthStore } from "@biz/stores/auth";
 
-const router = useRouter()
-const auth = useAuthStore()
+const router = useRouter();
+const auth = useAuthStore();
 
 /**
  * 写权限用 system:config。
@@ -304,33 +358,40 @@ const auth = useAuthStore()
  * 两者权限模型不同 —— 有通道写权限的人可能只是维护通道名称，
  * 不该顺带能开一堆 CPU 密集的检测任务。
  */
-const canWrite = computed(() => auth.can('system:config'))
+const canWrite = computed(() => auth.can("system:config"));
 
-const rows = ref([])
-const loading = ref(false)
+const rows = ref([]);
+const loading = ref(false);
 /** 首次加载完成标志：用来避免「未启用」状态标签在数据到达前先闪一下。 */
-const ready = ref(false)
+const ready = ref(false);
 /** 可用场景（检测能力）列表。 */
-const scenarios = ref([])
-const meta = reactive({ fps: null, confidenceThreshold: null, defaultModel: '', defaultScenario: '', enabled: false, available: false })
-const enabled = computed(() => meta.enabled)
-const available = computed(() => meta.available)
-const runningCount = computed(() => rows.value.filter((r) => r.running).length)
-const modelLabel = computed(() => meta.defaultModel || '已就绪')
+const scenarios = ref([]);
+const meta = reactive({
+  fps: null,
+  confidenceThreshold: null,
+  defaultModel: "",
+  defaultScenario: "",
+  enabled: false,
+  available: false
+});
+const enabled = computed(() => meta.enabled);
+const available = computed(() => meta.available);
+const runningCount = computed(() => rows.value.filter(r => r.running).length);
+const modelLabel = computed(() => meta.defaultModel || "已就绪");
 
 const emptyText = computed(() => {
-  if (!ready.value) return '加载中'
-  if (!enabled.value) return 'AI 检测未启用'
-  if (!available.value) return '没有可用的模型'
-  return '还没有配置任何通道，点右上角「添加通道」'
-})
+  if (!ready.value) return "加载中";
+  if (!enabled.value) return "AI 检测未启用";
+  if (!available.value) return "没有可用的模型";
+  return "还没有配置任何通道，点右上角「添加通道」";
+});
 
 /** 通道名称与在线状态的补充信息（来自设备通道列表，vision 接口不返回这些）。 */
-const channelMeta = ref(new Map())
+const channelMeta = ref(new Map());
 
 /** 用「设备/通道」键索引，避免只按通道编码匹配时不同设备撞车。 */
 function metaKey(deviceId, channelId) {
-  return `${deviceId || ''}/${channelId || ''}`
+  return `${deviceId || ""}/${channelId || ""}`;
 }
 
 /**
@@ -343,27 +404,34 @@ function metaKey(deviceId, channelId) {
  */
 function stateOf(row) {
   if (!row.running) {
-    return { text: '未运行', cls: 'is-off' }
+    return { text: "未运行", cls: "is-off" };
   }
   if (!row.healthy) {
-    return { text: '启动中/无帧', cls: 'is-bad' }
+    return { text: "启动中/无帧", cls: "is-bad" };
   }
-  return { text: '检测中', cls: 'is-ok' }
+  return { text: "检测中", cls: "is-ok" };
 }
 
 const CN_LABELS = {
-  person: '人', bicycle: '自行车', car: '车', motorcycle: '摩托车', bus: '公交车',
-  truck: '卡车', boat: '船', dog: '狗', cat: '猫'
-}
+  person: "人",
+  bicycle: "自行车",
+  car: "车",
+  motorcycle: "摩托车",
+  bus: "公交车",
+  truck: "卡车",
+  boat: "船",
+  dog: "狗",
+  cat: "猫"
+};
 
 /** 「当前画面」摘要：只显示有数量的类别，避免 0 项占位。 */
 function summaryOf(row) {
-  const c = row.counts
-  if (!c) return ''
+  const c = row.counts;
+  if (!c) return "";
   const parts = Object.entries(c)
     .filter(([, n]) => n > 0)
-    .map(([k, n]) => `${CN_LABELS[k] || k} ×${n}`)
-  return parts.join(' · ')
+    .map(([k, n]) => `${CN_LABELS[k] || k} ×${n}`);
+  return parts.join(" · ");
 }
 
 /**
@@ -373,46 +441,47 @@ function summaryOf(row) {
  * 光看标签分不出该选哪个，而「tiny / 150ms」才是真正的取舍点。
  */
 function scenarioMeta(s) {
-  const parts = []
-  if (s.modelId) parts.push(s.modelId)
-  if (s.estimatedMsPerFrame > 0) parts.push(`${s.estimatedMsPerFrame}ms`)
-  return parts.join(' · ')
+  const parts = [];
+  if (s.modelId) parts.push(s.modelId);
+  if (s.estimatedMsPerFrame > 0) parts.push(`${s.estimatedMsPerFrame}ms`);
+  return parts.join(" · ");
 }
 
 /** 场景下拉的悬浮说明：说清它到底检出什么。 */
 function scenarioTip(s) {
-  const lines = []
-  if (s.description) lines.push(s.description)
-  const labels = s.labels && s.labels.length ? s.labels.join(', ') : '全部 COCO 类别'
-  lines.push(`检出类别：${labels}`)
-  return lines.join('\n')
+  const lines = [];
+  if (s.description) lines.push(s.description);
+  const labels =
+    s.labels && s.labels.length ? s.labels.join(", ") : "全部 COCO 类别";
+  lines.push(`检出类别：${labels}`);
+  return lines.join("\n");
 }
 
 async function load() {
-  loading.value = true
+  loading.value = true;
   try {
-    const d = await visionApi.channels()
-    meta.enabled = !!d.enabled
-    meta.available = !!d.available
-    meta.defaultModel = d.defaultModel || ''
-    meta.defaultScenario = d.defaultScenario || ''
-    meta.fps = d.fps
-    meta.confidenceThreshold = d.confidenceThreshold
-    scenarios.value = d.scenarios || []
+    const d = await visionApi.channels();
+    meta.enabled = !!d.enabled;
+    meta.available = !!d.available;
+    meta.defaultModel = d.defaultModel || "";
+    meta.defaultScenario = d.defaultScenario || "";
+    meta.fps = d.fps;
+    meta.confidenceThreshold = d.confidenceThreshold;
+    scenarios.value = d.scenarios || [];
     // 添加对话框默认选默认场景
     if (!pickScenario.value && meta.defaultScenario) {
-      pickScenario.value = meta.defaultScenario
+      pickScenario.value = meta.defaultScenario;
     }
-    const list = d.channels || []
-    rows.value = list.map((r) => {
-      const m = channelMeta.value.get(metaKey(r.deviceId, r.channelId))
-      return { ...r, name: m ? m.name : '' }
-    })
+    const list = d.channels || [];
+    rows.value = list.map(r => {
+      const m = channelMeta.value.get(metaKey(r.deviceId, r.channelId));
+      return { ...r, name: m ? m.name : "" };
+    });
   } catch (e) {
-    ElMessage.error(e.message || '加载失败')
+    ElMessage.error(e.message || "加载失败");
   } finally {
-    loading.value = false
-    ready.value = true
+    loading.value = false;
+    ready.value = true;
   }
 }
 
@@ -423,15 +492,15 @@ async function load() {
  * 而这两者是在启动时装配进流水线的，改配置不会自动生效。
  */
 async function changeScenario(row, scenarioId) {
-  if (!scenarioId || scenarioId === row.scenarioId) return
+  if (!scenarioId || scenarioId === row.scenarioId) return;
   try {
-    await visionApi.updateScenario(row.channelId, scenarioId)
-    ElMessage.success('已切换检测能力，正在重启这一路')
-    await load()
+    await visionApi.updateScenario(row.channelId, scenarioId);
+    ElMessage.success("已切换检测能力，正在重启这一路");
+    await load();
   } catch (e) {
-    ElMessage.error(e.message || '切换失败')
+    ElMessage.error(e.message || "切换失败");
     // 失败要把下拉恢复到实际值，否则界面显示的和后端不一致
-    await load()
+    await load();
   }
 }
 
@@ -444,9 +513,9 @@ async function changeScenario(row, scenarioId) {
  */
 async function loadChannelMeta() {
   try {
-    const res = await deviceApi.channelList({ limit: 0 })
-    const list = res.channelList || []
-    const map = new Map()
+    const res = await deviceApi.channelList({ limit: 0 });
+    const list = res.channelList || [];
+    const map = new Map();
     for (const c of list) {
       map.set(metaKey(c.deviceId || c.serial, c.id || c.channelId), {
         // 优先自定义名：用户改过名字后应显示改过的那个
@@ -459,10 +528,10 @@ async function loadChannelMeta() {
          * 实测两者会不一致：设备在线但某通道 Status=OFF 的情况真实存在，
          * 这种通道加上去也拉不到流。status 缺失（设备不报）时不据此判离线。
          */
-        online: !!c.deviceOnline && c.status !== 'OFF'
-      })
+        online: !!c.deviceOnline && c.status !== "OFF"
+      });
     }
-    channelMeta.value = map
+    channelMeta.value = map;
   } catch {
     // 拿不到名称不影响主流程，界面上退化成显示编码
   }
@@ -470,9 +539,9 @@ async function loadChannelMeta() {
 
 function goPreview(row) {
   router.push({
-    path: '/channels',
-    query: { serial: row.deviceId || '', code: row.channelId }
-  })
+    path: "/channels",
+    query: { serial: row.deviceId || "", code: row.channelId }
+  });
 }
 
 async function remove(row) {
@@ -486,33 +555,33 @@ async function remove(row) {
    */
   const ok = await confirmAction(
     `确定不再对「${row.name || row.channelId}」做 AI 检测吗？`,
-    '移除检测通道',
-    { confirmButtonText: '移除' }
-  )
-  if (!ok) return
+    "移除检测通道",
+    { confirmButtonText: "移除" }
+  );
+  if (!ok) return;
   try {
-    await visionApi.removeChannel(row.channelId)
-    ElMessage.success('已移除')
-    await load()
+    await visionApi.removeChannel(row.channelId);
+    ElMessage.success("已移除");
+    await load();
   } catch (e) {
-    ElMessage.error(e.message || '移除失败')
+    ElMessage.error(e.message || "移除失败");
   }
 }
 
 // ==================== 添加通道 ====================
 
-const pickerDialog = ref(false)
-const pickerLoading = ref(false)
-const pickerQuery = ref('')
-const onlyOnline = ref(true)
-const pickerTableRef = ref(null)
-const picked = ref([])
-const saving = ref(false)
+const pickerDialog = ref(false);
+const pickerLoading = ref(false);
+const pickerQuery = ref("");
+const onlyOnline = ref(true);
+const pickerTableRef = ref(null);
+const picked = ref([]);
+const saving = ref(false);
 /** 批量添加时用的场景（检测能力）。 */
-const pickScenario = ref('')
+const pickScenario = ref("");
 
 /** 已添加的通道编码集合，用于在选人列表里标「已添加」并禁止重复选。 */
-const addedSet = computed(() => new Set(rows.value.map((r) => r.channelId)))
+const addedSet = computed(() => new Set(rows.value.map(r => r.channelId)));
 
 /**
  * 候选通道列表。
@@ -521,16 +590,16 @@ const addedSet = computed(() => new Set(rows.value.map((r) => r.channelId)))
  * 但保留开关 —— 设备暂时离线而运维想先把配置做好，是真实场景。
  */
 const pickerRows = computed(() => {
-  const q = pickerQuery.value.trim().toLowerCase()
-  const out = []
+  const q = pickerQuery.value.trim().toLowerCase();
+  const out = [];
   for (const [key, m] of channelMeta.value) {
-    const sep = key.indexOf('/')
-    const deviceId = key.slice(0, sep)
-    const channelId = key.slice(sep + 1)
-    if (onlyOnline.value && !m.online) continue
+    const sep = key.indexOf("/");
+    const deviceId = key.slice(0, sep);
+    const channelId = key.slice(sep + 1);
+    if (onlyOnline.value && !m.online) continue;
     if (q) {
-      const hay = `${m.name || ''} ${channelId} ${deviceId}`.toLowerCase()
-      if (!hay.includes(q)) continue
+      const hay = `${m.name || ""} ${channelId} ${deviceId}`.toLowerCase();
+      if (!hay.includes(q)) continue;
     }
     out.push({
       deviceId,
@@ -538,71 +607,76 @@ const pickerRows = computed(() => {
       name: m.name,
       online: m.online,
       added: addedSet.value.has(channelId)
-    })
+    });
   }
   // 在线优先、已添加沉底：用户最想选的是「在线且还没加」的那些
   out.sort((a, b) => {
-    if (a.added !== b.added) return a.added ? 1 : -1
-    if (a.online !== b.online) return a.online ? -1 : 1
-    return (a.name || a.channelId).localeCompare(b.name || b.channelId, 'zh')
-  })
-  return out
-})
+    if (a.added !== b.added) return a.added ? 1 : -1;
+    if (a.online !== b.online) return a.online ? -1 : 1;
+    return (a.name || a.channelId).localeCompare(b.name || b.channelId, "zh");
+  });
+  return out;
+});
 
 /** 已添加的不可选。 */
 function isSelectable(row) {
-  return !row.added
+  return !row.added;
 }
 
 function onPickChange(sel) {
-  picked.value = sel
+  picked.value = sel;
 }
 
 async function openPicker() {
-  pickerDialog.value = true
-  pickerQuery.value = ''
-  picked.value = []
-  const firstTime = !channelMeta.value.size
-  pickerLoading.value = true
+  pickerDialog.value = true;
+  pickerQuery.value = "";
+  picked.value = [];
+  const firstTime = !channelMeta.value.size;
+  pickerLoading.value = true;
   try {
     /*
      * 每次打开都重取，不能只在首次加载：
      * 在线状态是易变数据，缓存会让「设备已上线」仍显示离线、或「已离线」仍可勾选。
      */
-    await loadChannelMeta()
+    await loadChannelMeta();
   } finally {
-    pickerLoading.value = false
+    pickerLoading.value = false;
   }
   // 首次拿到名称后重算主表展示（之后名称没变，不必重拉 vision 列表）
-  if (firstTime) await load()
+  if (firstTime) await load();
 }
 
 async function savePicked() {
-  if (!picked.value.length) return
-  saving.value = true
-  let ok = 0
-  const failed = []
+  if (!picked.value.length) return;
+  saving.value = true;
+  let ok = 0;
+  const failed = [];
   for (const p of picked.value) {
     try {
-      await visionApi.addChannel(p.deviceId, p.channelId, pickScenario.value, '')
-      ok++
+      await visionApi.addChannel(
+        p.deviceId,
+        p.channelId,
+        pickScenario.value,
+        ""
+      );
+      ok++;
     } catch (e) {
-      failed.push(`${p.name || p.channelId}: ${e.message || '失败'}`)
+      failed.push(`${p.name || p.channelId}: ${e.message || "失败"}`);
     }
   }
-  saving.value = false
-  if (ok) ElMessage.success(`已添加 ${ok} 路检测通道`)
+  saving.value = false;
+  if (ok) ElMessage.success(`已添加 ${ok} 路检测通道`);
   if (failed.length) {
-    ElMessage.warning(`${failed.length} 路添加失败：${failed[0]}`)
+    ElMessage.warning(`${failed.length} 路添加失败：${failed[0]}`);
   }
-  pickerDialog.value = false
-  await load()
+  pickerDialog.value = false;
+  await load();
 }
 
 onMounted(async () => {
-  await loadChannelMeta()
-  await load()
-})
+  await loadChannelMeta();
+  await load();
+});
 </script>
 
 <style scoped>
@@ -724,8 +798,13 @@ onMounted(async () => {
 }
 
 @keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
 }
 
 .counts {

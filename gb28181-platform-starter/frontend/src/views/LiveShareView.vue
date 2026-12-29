@@ -9,11 +9,16 @@
     <main class="play-content">
       <!-- 播放区 16:9；宽屏用 max-width 限住，否则首屏看不到下方分享面板。 -->
       <div class="play-stage" :class="{ 'is-stretch': stretchMode }">
-        <div ref="videoContainer" class="play-video" />
-        <div v-if="!playing" class="play-placeholder">
+        <MediaPlayer
+          ref="player"
+          class="play-video"
+          protocol-menu
+          @fatal="message => (notice = message)"
+        />
+        <div v-if="!playing && !player?.needsGesture" class="play-placeholder">
           <template v-if="loading">加载中…</template>
           <template v-else-if="notice">{{ notice }}</template>
-          <template v-else>No Video</template>
+          <template v-else>{{ player?.state || "等待播放" }}</template>
         </div>
 
         <!--
@@ -112,67 +117,89 @@
             （<img> 重建会重新请求一次 PNG）。
           -->
           <div v-show="!isMobile || activeTab === 'share'" class="share-body">
-          <!-- 分享链接 -->
-          <div class="share-row">
-            <div class="share-label">分享链接</div>
-            <div class="share-field">
-              <input class="share-input" :value="pageUrl" readonly aria-label="分享链接" @focus="$event.target.select()" />
-              <button class="share-copy" title="复制链接" aria-label="复制链接" @click="copy(pageUrl)">
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path
-                    fill="currentColor"
-                    d="M10 1H3a1 1 0 0 0-1 1v9h1.5V2.5H10zM6 4h7a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1m.5 1.5v8h6v-8z"
-                  />
-                </svg>
-              </button>
-            </div>
-          </div>
-
-          <!-- iframe 嵌入代码 -->
-          <div class="share-row">
-            <div class="share-label">iframe</div>
-            <div class="share-field">
-              <input class="share-input" :value="iframeCode" readonly aria-label="iframe 嵌入代码" @focus="$event.target.select()" />
-              <button class="share-copy" title="复制嵌入代码" aria-label="复制嵌入代码" @click="copy(iframeCode)">
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path
-                    fill="currentColor"
-                    d="M10 1H3a1 1 0 0 0-1 1v9h1.5V2.5H10zM6 4h7a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1m.5 1.5v8h6v-8z"
-                  />
-                </svg>
-              </button>
-            </div>
-          </div>
-
-          <!-- 扫码直播 -->
-          <div class="share-row">
-            <div class="share-label">扫码直播</div>
-            <div class="share-field">
-              <div class="share-qr">
-                <img
-                  v-if="qrSrc && !qrFailed"
-                  class="share-qr-img"
-                  :src="qrSrc"
-                  alt="扫码直播"
-                  @error="onQrError"
+            <!-- 分享链接 -->
+            <div class="share-row">
+              <div class="share-label">分享链接</div>
+              <div class="share-field">
+                <input
+                  class="share-input"
+                  :value="pageUrl"
+                  readonly
+                  aria-label="分享链接"
+                  @focus="$event.target.select()"
                 />
-                <!--
+                <button
+                  class="share-copy"
+                  title="复制链接"
+                  aria-label="复制链接"
+                  @click="copy(pageUrl)"
+                >
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path
+                      fill="currentColor"
+                      d="M10 1H3a1 1 0 0 0-1 1v9h1.5V2.5H10zM6 4h7a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1m.5 1.5v8h6v-8z"
+                    />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- iframe 嵌入代码 -->
+            <div class="share-row">
+              <div class="share-label">iframe</div>
+              <div class="share-field">
+                <input
+                  class="share-input"
+                  :value="iframeCode"
+                  readonly
+                  aria-label="iframe 嵌入代码"
+                  @focus="$event.target.select()"
+                />
+                <button
+                  class="share-copy"
+                  title="复制嵌入代码"
+                  aria-label="复制嵌入代码"
+                  @click="copy(iframeCode)"
+                >
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path
+                      fill="currentColor"
+                      d="M10 1H3a1 1 0 0 0-1 1v9h1.5V2.5H10zM6 4h7a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1m.5 1.5v8h6v-8z"
+                    />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- 扫码直播 -->
+            <div class="share-row">
+              <div class="share-label">扫码直播</div>
+              <div class="share-field">
+                <div class="share-qr">
+                  <img
+                    v-if="qrSrc && !qrFailed"
+                    class="share-qr-img"
+                    :src="qrSrc"
+                    alt="扫码直播"
+                    @error="onQrError"
+                  />
+                  <!--
                   失败态写在「生成中」之前判断：两者都表现为「没有图」。
                   但只有 {@code qrFailed} 为真才能断定真失败了 ——
                   把它放到 {@code v-else} 里的话，首帧（还没开始生成）
                   就会命中，页面一打开先闪一句「二维码生成失败」，
                   几十毫秒后才出图，看起来像报错后又自己好了。
                 -->
-                <div v-else-if="qrFailed" class="share-qr-state is-failed">
-                  二维码生成失败<br />请直接复制上方链接
-                </div>
-                <div v-else class="share-qr-state">
-                  <span class="share-qr-spinner" aria-hidden="true"></span>
-                  <span>二维码生成中…</span>
+                  <div v-else-if="qrFailed" class="share-qr-state is-failed">
+                    二维码生成失败<br />请直接复制上方链接
+                  </div>
+                  <div v-else class="share-qr-state">
+                    <span class="share-qr-spinner" aria-hidden="true" />
+                    <span>二维码生成中…</span>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
           </div>
 
           <!--
@@ -199,7 +226,9 @@
         </section>
       </div>
 
-      <footer v-if="!embedMode" class="play-foot">GB/T 28181—2022 视频监控平台</footer>
+      <footer v-if="!embedMode" class="play-foot">
+        GB/T 28181—2022 视频监控平台
+      </footer>
     </main>
 
     <!--
@@ -211,49 +240,13 @@
     <transition name="toast-fade">
       <div v-if="toast" class="play-toast">{{ toast }}</div>
     </transition>
-
-    <!--
-      播放协议菜单。
-
-      <p>触发按钮是引擎用 DOM 直接插进 video.js 控制栏的（在控制栏里而不是
-      页面某个角落 —— 协议是「这路画面用什么方式看」，与画面同域），
-      Vue 拿不到它的组件实例，所以用 el-popover 的 virtual-triggering
-      把它当锚点（{@code protoAnchorEl} 由 onControlButton 回传）。
-
-      <p>放在 play-page 末尾而不是卡片里：它是 teleport 到 body 的浮层，
-      位置无关；而放在这里，嵌入模式（没有卡片）下也能弹出来 ——
-      嵌入方同样可能需要换协议（例如 H.265 通道在 WebRTC 下才播得动）。
-    -->
-    <el-popover
-      v-model:visible="protoMenuVisible"
-      :virtual-ref="protoAnchorEl"
-      virtual-triggering
-      trigger="click"
-      placement="top-end"
-      :width="150"
-      popper-class="share-proto-menu"
-    >
-      <div class="proto-menu">
-        <button
-          v-for="o in protoOptions"
-          :key="o.value"
-          type="button"
-          class="proto-menu-item"
-          :class="{ 'is-current': o.value === proto }"
-          @click="switchProtoTo(o.value)"
-        >
-          {{ o.label }}
-        </button>
-      </div>
-    </el-popover>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
-import { useLivePlayer } from '@biz/composables/useLivePlayer'
-import { resolvePlayUrls, hasPlayUrl, LIVE_DEFAULT_PROTOCOL, availableProtocols, isMobileClient } from '@biz/player/resolvePlayUrls'
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { useRoute } from "vue-router";
+import MediaPlayer from "@biz/components/MediaPlayer.vue";
 
 /**
  * 直播分享页（免登录）。
@@ -261,77 +254,17 @@ import { resolvePlayUrls, hasPlayUrl, LIVE_DEFAULT_PROTOCOL, availableProtocols,
  * <p>对齐 LiveGBS 的 {@code play.html?serial=&code=}：只有标题栏 + 播放器 + 分享面板，
  * 不套主框架的侧栏与顶栏 —— 它是给外部人员看的，多一个导航栏只会让人以为还要登录。
  */
-const route = useRoute()
+const route = useRoute();
 
-const loading = ref(true)
-const notice = ref('')
-const info = ref(null)
+const loading = ref(true);
+const notice = ref("");
+const info = ref(null);
 
-const videoContainer = ref(null)
-const player = useLivePlayer(videoContainer)
-const playing = computed(() => player.playing.value)
+const player = ref(null);
+const playing = computed(() => !!player.value?.playing);
 
-/* ---------------- 播放协议 ---------------- */
-
-/**
- * 当前播放协议。
- *
- * <p>分享页必须能切协议：外部人员遇到 H.265（FLV 播不了）或 UDP 被拦（WebRTC 连不上）时，
- * 除了换协议没有别的办法 —— 他们连后台都进不去。
- */
-const proto = ref(LIVE_DEFAULT_PROTOCOL)
-
-/** 当前协议显示名。从 protoOptions 查而不是另写映射表，两份名字一旦不同步就会错位。 */
-const protoShort = computed(() => {
-  const hit = protoOptions.value.find((o) => o.value === proto.value)
-  return hit ? hit.label : proto.value
-})
-
-/** 可选协议：只列本浏览器真能播的。iPhone 无 MediaSource，摆着 FLV 只会点了黑屏。 */
-const protoOptions = computed(() => availableProtocols())
-
-/** 协议菜单是否展开（锚定在控制栏那个按钮上）。 */
-const protoMenuVisible = ref(false)
-/** 控制栏按钮元素（popover 虚拟锚点）。 */
-const protoAnchorEl = ref(null)
-
-/**
- * 控制栏按钮点击：只把锚点交给 popover，展开由它自己 toggle。
- *
- * <p>这里不能再写 {@code visible = true} —— 第二次点击会变成「它 toggle 成 false、我又设回 true」，
- * 菜单就关不掉了。只有「首次拿到锚点」那次例外（监听要等 popover 重渲染才挂上）。
- */
-function onControlButton(id, el) {
-  if (id !== 'proto') return
-  if (protoAnchorEl.value === el) return
-  protoAnchorEl.value = el
-  protoMenuVisible.value = true
-}
-
-/** 把当前协议文案同步到控制栏按钮。 */
-function syncProtoLabel() {
-  player.setControlButtonText('proto', protoShort.value)
-}
-
-/** 协议文案变化时同步（自动兜底时也会走到）。 */
-watch(protoShort, syncProtoLabel)
-
-/**
- * 选择新协议并重连。
- *
- * <p>选中当前项时直接关菜单，避免白白断流重连一次。
- *
- * @param {string} next 目标协议
- */
-async function switchProtoTo(next) {
-  protoMenuVisible.value = false
-  if (!next || next === proto.value) return
-  proto.value = next
-  await play()
-}
-
-const serial = computed(() => String(route.query.serial || '').trim())
-const code = computed(() => String(route.query.code || '').trim())
+const serial = computed(() => String(route.query.serial || "").trim());
+const code = computed(() => String(route.query.code || "").trim());
 
 /* ---------------- CMS 兼容参数 ---------------- */
 
@@ -342,42 +275,47 @@ const code = computed(() => String(route.query.code || '').trim())
  * 而 {@code frameElement} 跨域时返回 null，单靠它分不清「跨域嵌入」与「根本没嵌入」。
  */
 const inIframe = computed(() => {
-  if (typeof window === 'undefined') return false
+  if (typeof window === "undefined") return false;
   try {
-    if (window.frameElement) return true
-    return window.top !== window.self
+    if (window.frameElement) return true;
+    return window.top !== window.self;
   } catch (e) {
     // 跨域访问 top 被拦 —— 说明确实在 iframe 里
-    return true
+    return true;
   }
-})
+});
 
 /** 嵌入模式：只留画面。被 iframe 嵌入，或显式传 {@code aspect=fullscreen}（对齐 CMS）。 */
 const embedMode = computed(() => {
-  if (inIframe.value) return true
-  const aspect = String(route.query.aspect || '').trim().toLowerCase()
-  return aspect === 'fullscreen' || aspect === 'full'
-})
+  if (inIframe.value) return true;
+  const aspect = String(route.query.aspect || "")
+    .trim()
+    .toLowerCase();
+  return aspect === "fullscreen" || aspect === "full";
+});
 
 /** 是否拉伸填满（CMS 的 {@code stretch=yes}）：电视墙格子和画面比例不一致时用，默认等比。 */
 const stretchMode = computed(() => {
-  const v = String(route.query.stretch || '').trim().toLowerCase()
-  return v === 'yes' || v === '1' || v === 'true'
-})
+  const v = String(route.query.stretch || "")
+    .trim()
+    .toLowerCase();
+  return v === "yes" || v === "1" || v === "true";
+});
 
 /** 标题：优先通道名，没有时退回编码（对齐 CMS 的 .channel-title）。 */
 const title = computed(() => {
-  const name = info.value?.name
-  if (name) return name
-  if (serial.value) return code.value ? `${serial.value}-${code.value}` : serial.value
-  return '直播分享'
-})
+  const name = info.value?.name;
+  if (name) return name;
+  if (serial.value)
+    return code.value ? `${serial.value}-${code.value}` : serial.value;
+  return "直播分享";
+});
 
 /** 本页对外地址。用 location.href 而不是自己拼参数，否则会把带进来的额外参数（如 proto=webrtc）丢掉。 */
 const pageUrl = computed(() => {
-  if (typeof window === 'undefined') return ''
-  return window.location.href
-})
+  if (typeof window === "undefined") return "";
+  return window.location.href;
+});
 
 /**
  * iframe 嵌入地址。必须强制带 {@code aspect=fullscreen}，否则 640×360 的 iframe 里
@@ -387,24 +325,26 @@ const pageUrl = computed(() => {
  * 拼出两个同名参数后取哪个由浏览器自定。set 是覆盖，天然幂等。
  */
 const embedUrl = computed(() => {
-  if (!pageUrl.value) return ''
+  if (!pageUrl.value) return "";
   try {
-    const u = new URL(pageUrl.value)
-    u.searchParams.set('aspect', 'fullscreen')
-    return u.toString()
+    const u = new URL(pageUrl.value);
+    u.searchParams.set("aspect", "fullscreen");
+    return u.toString();
   } catch (e) {
     // 极端情况下 URL 解析失败：退回原地址，至少不会比现在更差
-    return pageUrl.value
+    return pageUrl.value;
   }
-})
+});
 
 /** iframe 代码。{@code allow="autoplay; fullscreen"} 不能省 —— 缺了它嵌到别人页面里点全屏无反应。 */
 const iframeCode = computed(() => {
-  if (!embedUrl.value) return ''
-  return `<iframe src="${embedUrl.value}" width="640" height="360" `
-    + `title="视频直播" allowfullscreen `
-    + `allow="autoplay; fullscreen; microphone;" style="border:0"></iframe>`
-})
+  if (!embedUrl.value) return "";
+  return (
+    `<iframe src="${embedUrl.value}" width="640" height="360" ` +
+    `title="视频直播" allowfullscreen ` +
+    `allow="autoplay; fullscreen; microphone;" style="border:0"></iframe>`
+  );
+});
 
 /* ---------------- 二维码 ---------------- */
 
@@ -419,33 +359,33 @@ const iframeCode = computed(() => {
  *
  * <p>参数与原后端版对齐：180px、margin 1、纠错 M、纯黑白。
  */
-const qrSrc = ref('')
-const qrFailed = ref(false)
+const qrSrc = ref("");
+const qrFailed = ref(false);
 
 async function buildQr() {
   // 重新生成时先复位失败标志：否则上一次失败留下的文案会盖住「生成中」
-  qrFailed.value = false
-  const text = pageUrl.value
+  qrFailed.value = false;
+  const text = pageUrl.value;
   // 嵌入模式没有分享面板，不必生成
   if (!text || embedMode.value) {
-    qrSrc.value = ''
-    return
+    qrSrc.value = "";
+    return;
   }
   try {
-    const { default: QRCode } = await import('qrcode')
+    const { default: QRCode } = await import("qrcode");
     const url = await QRCode.toDataURL(text, {
       width: 180,
       margin: 1,
-      errorCorrectionLevel: 'M',
-      color: { dark: '#000000ff', light: '#ffffffff' }
-    })
+      errorCorrectionLevel: "M",
+      color: { dark: "#000000ff", light: "#ffffffff" }
+    });
     // 编码期间地址变了就别用旧结果覆盖新结果
-    if (pageUrl.value === text) qrSrc.value = url
+    if (pageUrl.value === text) qrSrc.value = url;
   } catch (e) {
     // 同样是「地址变了」就丢弃：那次请求会有新的 buildQr 接手
-    if (pageUrl.value !== text) return
-    qrSrc.value = ''
-    qrFailed.value = true
+    if (pageUrl.value !== text) return;
+    qrSrc.value = "";
+    qrFailed.value = true;
   }
 }
 
@@ -456,8 +396,8 @@ async function buildQr() {
  * 模板又会去加载那个坏地址。
  */
 function onQrError() {
-  qrSrc.value = ''
-  qrFailed.value = true
+  qrSrc.value = "";
+  qrFailed.value = true;
 }
 
 /* ---------------- 复制 ---------------- */
@@ -470,192 +410,158 @@ function onQrError() {
  * 早先的写法在 catch 里直接报失败、不试 execCommand，于是那些环境里点复制永远没反应。
  */
 async function copy(text) {
-  if (!text) return
+  if (!text) return;
   /* 第一选择：异步剪贴板 API（安全上下文 + 有权限时最可靠） */
   try {
     if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-      notice.value = ''
-      flash('已复制')
-      return
+      await navigator.clipboard.writeText(text);
+      notice.value = "";
+      flash("已复制");
+      return;
     }
   } catch (e) {
     // 落到下面的 execCommand 兜底，不在这里报错
   }
   /* 第二选择：textarea + execCommand（http 页面、权限被拒时的兜底） */
   try {
-    const ta = document.createElement('textarea')
-    ta.value = text
+    const ta = document.createElement("textarea");
+    ta.value = text;
     /*
      * 定位到视口内但不可见：{@code opacity:0} + {@code position:fixed}
      * 在 iOS 上仍可能因「元素不可见」被拒绝，所以用 1px 尺寸 + 透明边框，
      * 这是 execCommand('copy') 兼容性最好的写法。
      */
     ta.style.cssText =
-      'position:fixed;top:0;left:0;width:1px;height:1px;padding:0;border:0;opacity:0'
-    ta.setAttribute('readonly', '')
-    document.body.appendChild(ta)
-    ta.select()
-    ta.setSelectionRange(0, ta.value.length)
-    const ok = document.execCommand('copy')
-    ta.remove()
+      "position:fixed;top:0;left:0;width:1px;height:1px;padding:0;border:0;opacity:0";
+    ta.setAttribute("readonly", "");
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, ta.value.length);
+    const ok = document.execCommand("copy");
+    ta.remove();
     if (ok) {
-      notice.value = ''
-      flash('已复制')
+      notice.value = "";
+      flash("已复制");
     } else {
-      flash('复制失败，请手动选中复制')
+      flash("复制失败，请手动选中复制");
     }
   } catch (e) {
-    flash('复制失败，请手动选中复制')
+    flash("复制失败，请手动选中复制");
   }
 }
 
 /** 轻量提示：不引 ElMessage（少带依赖，也避免弹层样式受主框架影响）。
  *  必须渲染到模板里 —— 这个 ref 曾经定义了却没出现在模板中，点「复制」完全没反馈。 */
-const toast = ref('')
-let toastTimer = null
+const toast = ref("");
+let toastTimer = null;
 function flash(msg) {
-  toast.value = msg
-  if (toastTimer) clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => { toast.value = '' }, 1800)
+  toast.value = msg;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toast.value = "";
+  }, 1800);
 }
 
 /* ---------------- 加载并播放 ---------------- */
 
-async function load() {
+async function load(_, previous, onCleanup) {
+  const request = new AbortController();
+  onCleanup(() => request.abort());
+  player.value?.stop();
+  info.value = null;
+  notice.value = "";
   if (!serial.value) {
-    notice.value = '链接缺少 serial 参数'
-    loading.value = false
-    return
+    notice.value = "链接缺少 serial 参数";
+    loading.value = false;
+    return;
   }
-  loading.value = true
+  loading.value = true;
   try {
-    const q = new URLSearchParams({ serial: serial.value })
-    if (code.value) q.set('code', code.value)
-    const res = await fetch(`/api/v1/share/live?${q.toString()}`)
-    const body = await res.json().catch(() => null)
+    const q = new URLSearchParams({ serial: serial.value });
+    if (code.value) q.set("code", code.value);
+    const res = await fetch(`/api/v1/share/live?${q.toString()}`, {
+      signal: request.signal
+    });
+    const body = await res.json().catch(() => null);
+    if (request.signal.aborted) return;
     if (!body || body.code !== 0) {
-      notice.value = body?.msg || '获取通道信息失败'
-      return
+      notice.value = body?.msg || "获取通道信息失败";
+      return;
     }
-    info.value = body.data
-    notice.value = body.data?.notice || ''
-    await play()
+    info.value = body.data;
+    notice.value = body.data?.notice || "";
+    loading.value = false;
+    await play();
   } catch (e) {
-    notice.value = '网络异常，无法获取通道信息'
+    if (request.signal.aborted) return;
+    notice.value = "网络异常，无法获取通道信息";
   } finally {
-    loading.value = false
+    if (!request.signal.aborted) loading.value = false;
   }
 }
 
-async function play() {
-  const data = info.value
-  if (!data) return
-  const urls = resolvePlayUrls(
-    { flv: data.flv, wsFlv: data.wsFlv, hls: data.hls, rtmp: data.rtmp, rtsp: data.rtsp },
-    0
+function play() {
+  const data = info.value;
+  if (
+    !data ||
+    (data.notice && !data.flv && !data.wsFlv && !data.hls && !data.webrtc)
   )
-  /*
-   * 判「有没有得播」要看的是「任意一路地址可用」，不能只看当前所选协议。
-   *
-   * <p><b>这里曾经被我改错成 {@code hasPlayUrl(wantedProto, urls)}，直接导致
-   * /play?serial=...&code=... 打不开。</b>原因是分享接口
-   * （{@code GET /api/v1/share/live}）只返回 FLV / HLS / RTMP / RTSP，
-   * <b>不返回 webrtc</b> —— WebRTC 的地址是前端用 stream id 自己拼的
-   * （见 {@code useLivePlayer#webrtcUrlOf}，走 {@code /api/v1/webrtc/srs}），
-   * 根本不需要后端给。于是 {@code hasPlayUrl('webrtc', urls)} 恒为 false，
-   * 桌面端默认协议恰好是 webrtc，一进页面就报「暂时拿不到播放地址」。
-   *
-   * <p>所以：webrtc 只要拿得到 stream id 就认为可用；其余协议看地址。
-   */
-  const phone = isMobileClient()
-  const wantedProto = phone ? LIVE_DEFAULT_PROTOCOL : proto.value
-  const canPlay = wantedProto === 'webrtc'
-    ? Boolean(data.deviceId && data.channelId)
-    : hasPlayUrl(wantedProto, urls)
-  if (!canPlay) {
-    notice.value = notice.value || '暂时拿不到播放地址，请稍后重试'
-    return
-  }
-  notice.value = ''
-  await player.play(`${data.deviceId}/${data.channelId}`, urls, {
-    // 手机固定 WebRTC：FLV 无可用 MSE，HLS 延迟 6s+ 且非 Safari 解不了 G.711，
-    // 给三个选项只会让人点到必然失败的那个。详见 isMobileClient 的注释。
-    proto: wantedProto,
-    // 协议切换按钮仅桌面端：手机上的可选项本身就不靠谱，按钮只会变成「点了就黑屏」的陷阱
-    controlButtons: phone
-      ? null
-      : [{ id: 'proto', title: '播放协议', text: protoShort.value }],
-    onControlButton,
-    // 浏览器放不了所选协议时引擎会自动降级。手机上不会走到（只有 WebRTC），
-    // 但桌面端带 &proto=hls 这类链接进来时仍可能命中。
-    onProtoChange: (used, wanted) => {
-      proto.value = used
-      if (wanted && wanted !== used) {
-        const from = protoOptions.value.find((o) => o.value === used)
-        flash(`当前浏览器不支持该协议，已自动切换到 ${from ? from.label : used}`)
-      }
-    },
-    onFatal: (msg) => { notice.value = msg || '播放失败' },
-    /*
-     * 文案按端区分：手机上不能换协议，让它去换只会白试。
-     *
-     * 分享页不自动重建会话（它没有 stop 接口的权限口径，且访客没有登录态，
-     * 重建会因鉴权失败），所以这里只给提示，不调 stall.handleStall。
-     */
-    onStall: () => {
-      notice.value = phone
-        ? '画面未就绪，请检查手机网络后刷新重试'
-        : '画面未就绪，可尝试切换播放协议'
-    }
-  })
-  syncProtoLabel()
+    return;
+  const key =
+    data.deviceId && data.channelId ? data.deviceId + "/" + data.channelId : "";
+  return player.value?.playStream(key, data, {
+    allowRtc: true,
+    proto: String(route.query.proto || "webrtc")
+  });
 }
 
 /* ---------------- 云台 ---------------- */
 
 /** 云台图标路径。用内联 SVG 而不是引 Font Awesome：为 7 个图标引一整套字体（~900KB）不划算。 */
-const ARROW_UP = 'M12 6l6 7h-4v5h-4v-5H6z'
-const ARROW_DOWN = 'M12 18l-6-7h4V6h4v5h4z'
-const ARROW_LEFT = 'M6 12l7-6v4h5v4h-5v4z'
-const ARROW_RIGHT = 'M18 12l-7 6v-4H6v-4h5V6z'
-const ZOOM_IN = 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16m0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12m-1 2v3H8v2h3v3h2v-3h3v-2h-3V8z'
-const ZOOM_OUT = 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16m0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12M8 11v2h8v-2z'
+const ARROW_UP = "M12 6l6 7h-4v5h-4v-5H6z";
+const ARROW_DOWN = "M12 18l-6-7h4V6h4v5h4z";
+const ARROW_LEFT = "M6 12l7-6v4h5v4h-5v4z";
+const ARROW_RIGHT = "M18 12l-7 6v-4H6v-4h5V6z";
+const ZOOM_IN =
+  "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16m0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12m-1 2v3H8v2h3v3h2v-3h3v-2h-3V8z";
+const ZOOM_OUT =
+  "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16m0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12M8 11v2h8v-2z";
 /** 中心拖动柄：四向箭头。 */
-const PTZ_CENTER_PATH = 'M12 2l3 3h-2v4h4V7l3 3-3 3v-2h-4v4h2l-3 3-3-3h2v-4H7v2l-3-3 3-3v2h4V5H9z'
+const PTZ_CENTER_PATH =
+  "M12 2l3 3h-2v4h4V7l3 3-3 3v-2h-4v4h2l-3 3-3-3h2v-4H7v2l-3-3 3-3v2h4V5H9z";
 
 /** 六个云台格子（位置由 CSS 类定）。不含中心格 —— 那是拖动柄，不响应云台指令。 */
 const PTZ_CELLS = [
-  { cmd: 'up', cls: 'ptz-up', title: '上', path: ARROW_UP },
-  { cmd: 'left', cls: 'ptz-left', title: '左', path: ARROW_LEFT },
-  { cmd: 'right', cls: 'ptz-right', title: '右', path: ARROW_RIGHT },
-  { cmd: 'down', cls: 'ptz-down', title: '下', path: ARROW_DOWN },
-  { cmd: 'zoomin', cls: 'ptz-plus', title: '放大', path: ZOOM_IN },
-  { cmd: 'zoomout', cls: 'ptz-minus', title: '缩小', path: ZOOM_OUT }
-]
+  { cmd: "up", cls: "ptz-up", title: "上", path: ARROW_UP },
+  { cmd: "left", cls: "ptz-left", title: "左", path: ARROW_LEFT },
+  { cmd: "right", cls: "ptz-right", title: "右", path: ARROW_RIGHT },
+  { cmd: "down", cls: "ptz-down", title: "下", path: ARROW_DOWN },
+  { cmd: "zoomin", cls: "ptz-plus", title: "放大", path: ZOOM_IN },
+  { cmd: "zoomout", cls: "ptz-minus", title: "缩小", path: ZOOM_OUT }
+];
 
 /** 该类型是否要显示云台面板：只有明确是固定枪机（3）才隐藏。
  *  判据必须与通道管理页的 supportsPtz 一致，否则会出现「列表说不可控、分享页却弹方向盘」。
  *  0 = 设备没报，不等于不能转：国标设备普遍不报，SDK 直连设备恒为 0。 */
 function supportsPtz(type) {
-  return type !== 3
+  return type !== 3;
 }
 
 /** 云台面板是否可用：拿到通道信息 + 设备在线 + 通道确实是球机/半球/遥控枪机。 */
 const ptzReady = computed(() => {
-  const d = info.value
-  if (!d || d.deviceOnline !== true || d.notice) return false
-  return supportsPtz(d.ptzType)
-})
+  const d = info.value;
+  if (!d || d.deviceOnline !== true || d.notice) return false;
+  return supportsPtz(d.ptzType);
+});
 
 /** 面板位置。默认贴右上角，拖动后用 left/top 偏移（不用 right/bottom，拖动只需写两个数）。 */
-const ptzPos = ref(null)
+const ptzPos = ref(null);
 const ptzStyle = computed(() => {
-  const p = ptzPos.value
-  return p ? { left: p.x + 'px', top: p.y + 'px', right: 'auto' } : {}
-})
+  const p = ptzPos.value;
+  return p ? { left: p.x + "px", top: p.y + "px", right: "auto" } : {};
+});
 
-const ptzBlock = ref(null)
+const ptzBlock = ref(null);
 
 /**
  * 云台块在窄屏下的目标容器（分享卡片右侧）。
@@ -664,7 +570,7 @@ const ptzBlock = ref(null)
  * 元素<b>始终渲染</b>，否则手机首次进入时 Teleport 的目标还不存在，
  * Vue 会直接报 {@code Invalid Teleport target}。
  */
-const ptzMobileHost = ref(null)
+const ptzMobileHost = ref(null);
 
 /**
  * 是否窄屏（≤640px）。
@@ -676,7 +582,7 @@ const ptzMobileHost = ref(null)
  * 这时若就是 {@code true}，Teleport 会拿 {@code null} 当目标而报错。
  * {@code onMounted} 里会立刻纠正，用户看不到差别。
  */
-const isMobile = ref(false)
+const isMobile = ref(false);
 
 /**
  * 当前 Tab：{@code 'share'} | {@code 'ptz'}。
@@ -684,15 +590,15 @@ const isMobile = ref(false)
  * <p>宽屏没有 Tab 可言（云台浮在画面上），这个值只在窄屏生效。
  * 切到窄屏时若停在 {@code 'ptz'} 但通道不支持云台，会自动回落。
  */
-const activeTab = ref('share')
+const activeTab = ref("share");
 
 /** 窄屏媒体查询句柄（解除监听用）。 */
-let mobileMql = null
+let mobileMql = null;
 
 function onMobileChange(e) {
-  isMobile.value = e.matches
+  isMobile.value = e.matches;
   // 从窄屏切回宽屏时把 Tab 复位，否则再切回窄屏会莫名其妙停在云台页
-  if (!e.matches) activeTab.value = 'share'
+  if (!e.matches) activeTab.value = "share";
 }
 
 /**
@@ -701,20 +607,20 @@ function onMobileChange(e) {
  * <p>国标云台是「开始转 / 停止转」两条指令，部分设备有 3~5 秒内部超时，
  * 不续发会中途停住。续发是行业惯例（CMS 也这么做）。
  */
-const PTZ_REPEAT_MS = 150
+const PTZ_REPEAT_MS = 150;
 
 /** 当前按住的动作与续发定时器。 */
-let ptzHeld = ''
-let ptzTimer = null
+let ptzHeld = "";
+let ptzTimer = null;
 
 function startPtz(cmd) {
-  if (!ptzReady.value || !serial.value) return
+  if (!ptzReady.value || !serial.value) return;
   // 已有另一个方向按住：先停旧的，避免两个方向同时生效
-  if (ptzHeld && ptzHeld !== cmd) stopPtz()
-  ptzHeld = cmd
-  sendPtz(cmd)
-  if (ptzTimer) clearInterval(ptzTimer)
-  ptzTimer = setInterval(() => sendPtz(cmd), PTZ_REPEAT_MS)
+  if (ptzHeld && ptzHeld !== cmd) stopPtz();
+  ptzHeld = cmd;
+  sendPtz(cmd);
+  if (ptzTimer) clearInterval(ptzTimer);
+  ptzTimer = setInterval(() => sendPtz(cmd), PTZ_REPEAT_MS);
 }
 
 /**
@@ -725,21 +631,21 @@ function startPtz(cmd) {
  */
 function stopPtz() {
   if (ptzTimer) {
-    clearInterval(ptzTimer)
-    ptzTimer = null
+    clearInterval(ptzTimer);
+    ptzTimer = null;
   }
-  if (!ptzHeld) return
-  ptzHeld = ''
-  sendPtz('stop')
+  if (!ptzHeld) return;
+  ptzHeld = "";
+  sendPtz("stop");
 }
 
 /** 发一条云台指令。失败只记录，不打断观看。 */
 async function sendPtz(command) {
-  if (!serial.value) return
+  if (!serial.value) return;
   try {
-    const q = new URLSearchParams({ serial: serial.value, command })
-    if (code.value) q.set('code', code.value)
-    await fetch(`/api/v1/share/ptz?${q.toString()}`, { method: 'POST' })
+    const q = new URLSearchParams({ serial: serial.value, command });
+    if (code.value) q.set("code", code.value);
+    await fetch(`/api/v1/share/ptz?${q.toString()}`, { method: "POST" });
   } catch (e) {
     // 网络抖动时不弹提示：按住方向键会连续发，弹窗会盖满屏幕
   }
@@ -751,68 +657,77 @@ async function sendPtz(command) {
  * 方向键是否展开。桌面端靠 :hover，触摸设备没有 hover 必须给显式开关，
  * 否则要么点不到、要么整块十字常显（比竖屏播放区还高，会盖掉近半个画面）。
  */
-const ptzOpen = ref(false)
+const ptzOpen = ref(false);
 
 /** 拖动状态：按下时记录「指针相对块左上角」的偏移。 */
-let dragOffset = null
+let dragOffset = null;
 /** 按下时的指针坐标，用来区分「点一下」与「拖动」。 */
-let dragStartPt = null
+let dragStartPt = null;
 /** 本次按下是否真的移动过。 */
-let dragMoved = false
+let dragMoved = false;
 
 /** 判定为拖动的最小位移（px）。小于它就当成一次点击。 */
-const DRAG_THRESHOLD = 6
+const DRAG_THRESHOLD = 6;
 
 function startDrag(ev) {
   // 窄屏下云台块是卡片旁的静态面板，父节点已变成宿主 div，夹紧会把面板锁死，直接不启用
-  if (isMobile.value) return
-  const el = ptzBlock.value
-  const stage = el?.parentElement
-  if (!el || !stage) return
-  const elRect = el.getBoundingClientRect()
-  const stageRect = stage.getBoundingClientRect()
+  if (isMobile.value) return;
+  const el = ptzBlock.value;
+  const stage = el?.parentElement;
+  if (!el || !stage) return;
+  const elRect = el.getBoundingClientRect();
+  const stageRect = stage.getBoundingClientRect();
   // 记录指针在块内的相对位置：若用「块相对容器位置 + 位移」，块贴右时首次拖动会跳一下
   dragOffset = {
     x: ev.clientX - elRect.left,
     y: ev.clientY - elRect.top,
     stageRect
-  }
-  dragStartPt = { x: ev.clientX, y: ev.clientY }
-  dragMoved = false
+  };
+  dragStartPt = { x: ev.clientX, y: ev.clientY };
+  dragMoved = false;
   // 用 Pointer Events 而非 mouse：一套代码覆盖鼠标与触摸。触摸下滚动/长按会打断
   // 模拟 mouse 事件，松手可能收不到 mouseup，面板就「粘」在指针上。
-  window.addEventListener('pointermove', onDragMove)
-  window.addEventListener('pointerup', endDrag)
-  window.addEventListener('pointercancel', endDrag)
+  window.addEventListener("pointermove", onDragMove);
+  window.addEventListener("pointerup", endDrag);
+  window.addEventListener("pointercancel", endDrag);
 }
 
 function onDragMove(ev) {
-  if (!dragOffset) return
+  if (!dragOffset) return;
   // 位移超过阈值才算拖动；否则手指轻微抖动会把「点击」误判成拖动
   if (!dragMoved) {
-    const d = Math.hypot(ev.clientX - dragStartPt.x, ev.clientY - dragStartPt.y)
-    if (d < DRAG_THRESHOLD) return
-    dragMoved = true
+    const d = Math.hypot(
+      ev.clientX - dragStartPt.x,
+      ev.clientY - dragStartPt.y
+    );
+    if (d < DRAG_THRESHOLD) return;
+    dragMoved = true;
   }
-  const { x, y, stageRect } = dragOffset
-  const el = ptzBlock.value
-  if (!el) return
-  const w = el.offsetWidth
-  const h = el.offsetHeight
+  const { x, y, stageRect } = dragOffset;
+  const el = ptzBlock.value;
+  if (!el) return;
+  const w = el.offsetWidth;
+  const h = el.offsetHeight;
   // 夹在容器内，否则可以拖到画面外再也找不回来（它是唯一的拖动入口）
-  const nx = Math.min(Math.max(0, ev.clientX - stageRect.left - x), Math.max(0, stageRect.width - w))
-  const ny = Math.min(Math.max(0, ev.clientY - stageRect.top - y), Math.max(0, stageRect.height - h))
-  ptzPos.value = { x: Math.round(nx), y: Math.round(ny) }
+  const nx = Math.min(
+    Math.max(0, ev.clientX - stageRect.left - x),
+    Math.max(0, stageRect.width - w)
+  );
+  const ny = Math.min(
+    Math.max(0, ev.clientY - stageRect.top - y),
+    Math.max(0, stageRect.height - h)
+  );
+  ptzPos.value = { x: Math.round(nx), y: Math.round(ny) };
 }
 
 /** 窗口缩放：rAF 合并连续事件，避免拖动条时每帧重排 */
-let resizeRaf = 0
+let resizeRaf = 0;
 function onWinResize() {
-  if (resizeRaf) return
+  if (resizeRaf) return;
   resizeRaf = requestAnimationFrame(() => {
-    resizeRaf = 0
-    clampPtzPos()
-  })
+    resizeRaf = 0;
+    clampPtzPos();
+  });
 }
 
 /**
@@ -823,83 +738,89 @@ function onWinResize() {
  * 缩到放不下时直接回到默认的右上角。
  */
 function clampPtzPos() {
-  if (!ptzPos.value) return
-  const el = ptzBlock.value
-  const stage = el?.parentElement
-  if (!el || !stage) return
-  const w = el.offsetWidth
-  const h = el.offsetHeight
-  const maxX = stage.clientWidth - w
-  const maxY = stage.clientHeight - h
+  if (!ptzPos.value) return;
+  const el = ptzBlock.value;
+  const stage = el?.parentElement;
+  if (!el || !stage) return;
+  const w = el.offsetWidth;
+  const h = el.offsetHeight;
+  const maxX = stage.clientWidth - w;
+  const maxY = stage.clientHeight - h;
   if (maxX < 0 || maxY < 0) {
     // 画面已经比控件还小，拖拽位置无意义
-    ptzPos.value = null
-    return
+    ptzPos.value = null;
+    return;
   }
   ptzPos.value = {
     x: Math.round(Math.min(Math.max(0, ptzPos.value.x), maxX)),
     y: Math.round(Math.min(Math.max(0, ptzPos.value.y), maxY))
-  }
+  };
 }
 
 /** 双击中心圆：把方块放回默认的右上角（拖歪了不用刷新页面） */
 function resetPtzPos() {
-  ptzPos.value = null
+  ptzPos.value = null;
 }
 
 function endDrag() {
   // 没有位移 = 点了一下中心圆 → 切换展开态。只在真按下过时判定，避免卸载时空调用翻转状态
-  if (dragOffset && !dragMoved) ptzOpen.value = !ptzOpen.value
-  dragOffset = null
-  dragStartPt = null
-  dragMoved = false
-  window.removeEventListener('pointermove', onDragMove)
-  window.removeEventListener('pointerup', endDrag)
-  window.removeEventListener('pointercancel', endDrag)
+  if (dragOffset && !dragMoved) ptzOpen.value = !ptzOpen.value;
+  dragOffset = null;
+  dragStartPt = null;
+  dragMoved = false;
+  window.removeEventListener("pointermove", onDragMove);
+  window.removeEventListener("pointerup", endDrag);
+  window.removeEventListener("pointercancel", endDrag);
 }
 
 /* ---------------- 生命周期 ---------------- */
 
-onMounted(async () => {
+onMounted(() => {
   // 云台兜底：在 window 上监听 mouseup。用户按住后拖出窗口再松开，元素上的 mouseup
   // 收不到，设备会一直转 —— 这是「控件失灵就是机械损坏」的场景，宁可多挂一个监听。
-  window.addEventListener('mouseup', stopPtz)
-  window.addEventListener('blur', stopPtz)
+  window.addEventListener("mouseup", stopPtz);
+  window.addEventListener("blur", stopPtz);
   // 窄屏判断：初始 false（否则首帧 Teleport 目标还没挂载），这里立即纠正
-  mobileMql = window.matchMedia('(max-width: 640px)')
-  isMobile.value = mobileMql.matches
-  mobileMql.addEventListener('change', onMobileChange)
-  window.addEventListener('resize', onWinResize)
-  await load()
-  buildQr()
-})
+  mobileMql = window.matchMedia("(max-width: 640px)");
+  isMobile.value = mobileMql.matches;
+  if (mobileMql.addEventListener)
+    mobileMql.addEventListener("change", onMobileChange);
+  else mobileMql.addListener(onMobileChange);
+  window.addEventListener("resize", onWinResize);
+  buildQr();
+});
 
 onUnmounted(() => {
-  if (toastTimer) clearTimeout(toastTimer)
+  if (toastTimer) clearTimeout(toastTimer);
   // 先停云台：卸载时设备还在转是最糟的情况
-  stopPtz()
-  window.removeEventListener('mouseup', stopPtz)
-  window.removeEventListener('blur', stopPtz)
-  window.removeEventListener('resize', onWinResize)
+  stopPtz();
+  window.removeEventListener("mouseup", stopPtz);
+  window.removeEventListener("blur", stopPtz);
+  window.removeEventListener("resize", onWinResize);
   if (mobileMql) {
-    mobileMql.removeEventListener('change', onMobileChange)
-    mobileMql = null
+    if (mobileMql.removeEventListener)
+      mobileMql.removeEventListener("change", onMobileChange);
+    else mobileMql.removeListener(onMobileChange);
+    mobileMql = null;
   }
-  endDrag()
-  player.stop()
-})
+  endDrag();
+});
 
 // 地址变化（例如在页面内切换通道）时重算二维码
-watch(pageUrl, buildQr)
+watch(pageUrl, buildQr);
+watch([serial, code, () => route.query.proto], load, {
+  immediate: true,
+  flush: "post"
+});
 
 /*
  * 通道信息（异步）到达后才知道能不能云台。
  * 若用户已经把 Tab 切到「云台控制」（例如在加载完成前手快点了），
  * 而这个通道其实不支持，就退回分享页 —— 否则会停在一个空白面板上。
  */
-watch(ptzReady, (ok) => {
-  if (!ok && activeTab.value === 'ptz') activeTab.value = 'share'
-})
+watch(ptzReady, ok => {
+  if (!ok && activeTab.value === "ptz") activeTab.value = "share";
+});
 </script>
 
 <style scoped>
@@ -1286,7 +1207,9 @@ watch(ptzReady, (ok) => {
   border: 0;
   border-bottom: 2px solid transparent;
   cursor: pointer;
-  transition: color 0.12s, border-color 0.12s;
+  transition:
+    color 0.12s,
+    border-color 0.12s;
 }
 
 .share-tab:hover {
@@ -1372,7 +1295,9 @@ watch(ptzReady, (ok) => {
   border: 1px solid var(--ink-200);
   border-radius: 0 var(--radius-sm, 6px) var(--radius-sm, 6px) 0;
   cursor: pointer;
-  transition: color 0.12s, background-color 0.12s;
+  transition:
+    color 0.12s,
+    background-color 0.12s;
 }
 
 .share-copy:hover {
@@ -1593,7 +1518,9 @@ watch(ptzReady, (ok) => {
 /* 淡入淡出：1800ms 后消失，动画只占 180ms，不拖慢「已复制」的即时感 */
 .toast-fade-enter-active,
 .toast-fade-leave-active {
-  transition: opacity 0.18s ease, transform 0.18s ease;
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease;
 }
 
 .toast-fade-enter-from,
@@ -1601,49 +1528,5 @@ watch(ptzReady, (ok) => {
   opacity: 0;
   /* 入场时从下往上浮一点，出场时轻微下沉 */
   transform: translateX(-50%) translateY(6px);
-}
-</style>
-
-<!--
-  协议菜单的样式必须放在非 scoped 块里。
-
-  el-popover 的 popper 是 teleport 到 <body> 的，元素上没有本组件的
-  data-v 标记 —— scoped 里的选择器压根匹配不到（写了也不生效）。
-  带 .share-proto-menu 前缀（见模板的 popper-class）限定作用域，
-  不影响平台上其它弹层。
--->
-<style>
-.share-proto-menu .proto-menu {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  /* 抵消 popover 自带内边距，让每一行都铺满、点击区域更大 */
-  margin: -4px -8px;
-}
-
-.share-proto-menu .proto-menu-item {
-  display: block;
-  width: 100%;
-  padding: 7px 12px;
-  font-family: inherit;
-  font-size: 13px;
-  color: var(--text-primary);
-  text-align: left;
-  background: transparent;
-  border: 0;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: background-color 0.12s, color 0.12s;
-}
-
-.share-proto-menu .proto-menu-item:hover {
-  color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
-}
-
-/* 当前项：加粗 + 品牌色，一眼看出现在用的是哪一档 */
-.share-proto-menu .proto-menu-item.is-current {
-  color: var(--el-color-primary);
-  font-weight: 600;
 }
 </style>

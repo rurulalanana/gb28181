@@ -35,7 +35,9 @@ import {
 const USER_KEY = "user-info";
 
 function currentPermissions(): Array<string> {
-  const cached = storageLocal().getItem<{ permissions?: Array<string> }>(USER_KEY);
+  const cached = storageLocal().getItem<{ permissions?: Array<string> }>(
+    USER_KEY
+  );
   return cached?.permissions ?? [];
 }
 
@@ -72,7 +74,10 @@ type MenuRow = {
  * 打上分组标记。运维在「菜单管理」里加了页面或删了页面，键集合就对不上，这里自动退回
  * 数据库顺序、不显示分组标题 —— 预设只负责「已知布局的排版」，不跟菜单管理抢控制权。
  */
-const MENU_SECTIONS: Record<string, Array<{ title: string; keys: string[] }>> = {
+const MENU_SECTIONS: Record<
+  string,
+  Array<{ title: string; keys: string[] }>
+> = {
   "g-system": [
     { title: "身份与权限", keys: ["users", "roles", "menus"] },
     { title: "平台运维", keys: ["oplogs", "settings"] }
@@ -206,42 +211,44 @@ function toLeaf(row: MenuRow): AsyncRoute {
  */
 export function buildRouteTree(rows: MenuRow[]): AsyncRoute[] {
   const list = (rows || []).filter(enabled);
-  return list
-    .filter((r) => r.menuType === "D")
-    .sort(bySort)
-    .map((dir) => {
-      const children: AsyncRoute[] = list
-        .filter(
-          (r) =>
-            r.menuType === "M" &&
-            (r.parentKey || "") === dir.menuKey &&
-            r.path &&
-            r.component &&
-            // 没配 perms 的页面对所有登录用户可见（hasPerm 传空串会返回 false，
-            // 直接过滤会把这类页面整体弄丢）
-            (!r.perms || hasPerm(r.perms))
-        )
-        .sort(bySort)
-        .map((r) => toLeaf(r));
-      const sections = MENU_SECTIONS[dir.menuKey];
-      const ordered = sections ? applySections(children, sections) : children;
-      return {
-        path: "/" + dir.menuKey,
-        name: dir.menuKey,
-        // 目录只做分组，真实页面在 children 里；见文件头注释
-        component: SHELL_COMPONENT,
-        redirect: children[0]?.path,
-        meta: {
-          title: dir.title || dir.menuKey,
-          icon: toIcon(dir, GROUP_ICONS[dir.menuKey] || DEFAULT_GROUP_ICON),
-          rank: dir.sortOrder ?? 99
-        },
-        children: ordered
-      } as AsyncRoute;
-    })
-    // 目录下没有任何「有权限且启用」的页面时整个目录都不出现：
-    // 留一个空目录，用户点开是白屏，比不显示更糟
-    .filter((dir) => (dir.children || []).length > 0);
+  return (
+    list
+      .filter(r => r.menuType === "D")
+      .sort(bySort)
+      .map(dir => {
+        const children: AsyncRoute[] = list
+          .filter(
+            r =>
+              r.menuType === "M" &&
+              (r.parentKey || "") === dir.menuKey &&
+              r.path &&
+              r.component &&
+              // 没配 perms 的页面对所有登录用户可见（hasPerm 传空串会返回 false，
+              // 直接过滤会把这类页面整体弄丢）
+              (!r.perms || hasPerm(r.perms))
+          )
+          .sort(bySort)
+          .map(r => toLeaf(r));
+        const sections = MENU_SECTIONS[dir.menuKey];
+        const ordered = sections ? applySections(children, sections) : children;
+        return {
+          path: "/" + dir.menuKey,
+          name: dir.menuKey,
+          // 目录只做分组，真实页面在 children 里；见文件头注释
+          component: SHELL_COMPONENT,
+          redirect: children[0]?.path,
+          meta: {
+            title: dir.title || dir.menuKey,
+            icon: toIcon(dir, GROUP_ICONS[dir.menuKey] || DEFAULT_GROUP_ICON),
+            rank: dir.sortOrder ?? 99
+          },
+          children: ordered
+        } as AsyncRoute;
+      })
+      // 目录下没有任何「有权限且启用」的页面时整个目录都不出现：
+      // 留一个空目录，用户点开是白屏，比不显示更糟
+      .filter(dir => (dir.children || []).length > 0)
+  );
 }
 
 /** 供 `useAuthStore.loadMenuRows()` 复用的原始行拉取。 */

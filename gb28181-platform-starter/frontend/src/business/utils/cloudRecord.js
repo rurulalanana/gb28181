@@ -1,5 +1,5 @@
-import { ElMessage } from 'element-plus'
-import { downloadFile, recordFileName } from './download'
+import { ElMessage } from "element-plus";
+import { downloadFile, recordFileName } from "./download";
 
 /**
  * 云端录像的展示与交互工具。时间轴页与列表页展示同一份后端数据，格式化规则必须一致
@@ -8,9 +8,9 @@ import { downloadFile, recordFileName } from './download'
 
 /** 本地日期 {@code YYYY-MM-DD}（接口的 {@code period} 参数格式）。 */
 export function todayString() {
-  const d = new Date()
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  const d = new Date();
+  const pad = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 /**
@@ -20,10 +20,10 @@ export function todayString() {
  * @returns {number[]} 有录像的日期号（1~31）
  */
 export function recordDaysOf(monthFlags) {
-  return String(monthFlags || '')
-    .split('')
-    .map((flag, idx) => (flag === '1' ? idx + 1 : 0))
-    .filter(Boolean)
+  return String(monthFlags || "")
+    .split("")
+    .map((flag, idx) => (flag === "1" ? idx + 1 : 0))
+    .filter(Boolean);
 }
 
 /**
@@ -33,13 +33,13 @@ export function recordDaysOf(monthFlags) {
  * 取不到时返回空串，调用方按「不命中」处理。
  */
 function cellDate(cell) {
-  if (!cell) return ''
-  if (cell.dayjs && typeof cell.dayjs.format === 'function') {
-    return cell.dayjs.format('YYYY-MM-DD')
+  if (!cell) return "";
+  if (cell.dayjs && typeof cell.dayjs.format === "function") {
+    return cell.dayjs.format("YYYY-MM-DD");
   }
-  if (typeof cell === 'string') return cell
-  if (cell.value) return String(cell.value)
-  return ''
+  if (typeof cell === "string") return cell;
+  if (cell.value) return String(cell.value);
+  return "";
 }
 
 /**
@@ -49,10 +49,10 @@ function cellDate(cell) {
  * 一律不高亮，否则会把本月的日期错标到相邻月份上。
  */
 export function isRecordDay(cell, flagsMonth, recordDaySet) {
-  const dateStr = cellDate(cell)
-  if (!dateStr) return false
-  if (dateStr.slice(0, 7) !== flagsMonth) return false
-  return recordDaySet.has(Number(dateStr.slice(8, 10)))
+  const dateStr = cellDate(cell);
+  if (!dateStr) return false;
+  if (dateStr.slice(0, 7) !== flagsMonth) return false;
+  return recordDaySet.has(Number(dateStr.slice(8, 10)));
 }
 
 /**
@@ -61,58 +61,67 @@ export function isRecordDay(cell, flagsMonth, recordDaySet) {
  * <p>未加载标记的月份不禁用：让用户能翻月查看。
  */
 export function isDisabledDate(date, flagsMonth, recordDaySet) {
-  if (!date) return false
-  const d = date instanceof Date ? date : new Date(date)
-  if (Number.isNaN(d.getTime())) return false
-  const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-  if (ym !== flagsMonth) return false
-  return !recordDaySet.has(d.getDate())
+  if (!date) return false;
+  const d = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(d.getTime())) return false;
+  const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  if (ym !== flagsMonth) return false;
+  return !recordDaySet.has(d.getDate());
 }
 
 /** {@code YYYYMMDDHHmmss} → {@code YYYY-MM-DD HH:mm:ss}；其它形态原样返回。 */
 export function fmtCompactTs(v) {
-  if (!v) return '—'
-  const t = String(v).trim()
-  if (t.length !== 14 || !/^\d{14}$/.test(t)) return t
-  return `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)} ${t.slice(8, 10)}:${t.slice(10, 12)}:${t.slice(12, 14)}`
+  if (!v) return "—";
+  const t = String(v).trim();
+  if (t.length !== 14 || !/^\d{14}$/.test(t)) return t;
+  return `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)} ${t.slice(8, 10)}:${t.slice(10, 12)}:${t.slice(12, 14)}`;
 }
 
 /** {@code YYYYMMDDHHmmss} → {@link Date}；格式不符返回 {@code null}。 */
 export function parseCompactTs(v) {
-  const t = String(v || '').trim()
-  if (!/^\d{14}$/.test(t)) return null
+  const t = String(v || "").trim();
+  if (!/^\d{14}$/.test(t)) return null;
   return new Date(
-    +t.slice(0, 4), +t.slice(4, 6) - 1, +t.slice(6, 8),
-    +t.slice(8, 10), +t.slice(10, 12), +t.slice(12, 14)
-  )
+    +t.slice(0, 4),
+    +t.slice(4, 6) - 1,
+    +t.slice(6, 8),
+    +t.slice(8, 10),
+    +t.slice(10, 12),
+    +t.slice(12, 14)
+  );
 }
 
 /** 文件大小 → {@code 1.2 MB} 形式；空值返回 {@code —}。 */
 export function formatSize(size) {
-  if (!size) return '—'
-  const units = ['B', 'KB', 'MB', 'GB']
-  let n = size
-  let i = 0
+  if (!size) return "—";
+  const units = ["B", "KB", "MB", "GB"];
+  let n = size;
+  let i = 0;
   while (n >= 1024 && i < units.length - 1) {
-    n /= 1024
-    i++
+    n /= 1024;
+    i++;
   }
-  return n.toFixed(i === 0 ? 0 : 1) + ' ' + units[i]
+  return n.toFixed(i === 0 ? 0 : 1) + " " + units[i];
 }
 
-const UPLOAD_TEXT = { NONE: '无需上传', PENDING: '待上传', UPLOADED: '已上传', FAILED: '上传失败' }
+const UPLOAD_TEXT = {
+  NONE: "无需上传",
+  PENDING: "待上传",
+  UPLOADED: "已上传",
+  FAILED: "上传失败"
+};
 
 /** 上传状态文案。 */
 export function uploadText(state) {
-  return UPLOAD_TEXT[state] || '—'
+  return UPLOAD_TEXT[state] || "—";
 }
 
 /** 上传状态对应的 el-tag 类型。 */
 export function uploadColor(state) {
-  if (state === 'UPLOADED') return 'success'
-  if (state === 'PENDING') return 'warning'
-  if (state === 'FAILED') return 'danger'
-  return 'info'
+  if (state === "UPLOADED") return "success";
+  if (state === "PENDING") return "warning";
+  if (state === "FAILED") return "danger";
+  return "info";
 }
 
 /**
@@ -122,7 +131,7 @@ export function uploadColor(state) {
  * 且不在录制中（文件还在增长，下到一半的残缺文件没有意义）。
  */
 export function canDownloadRecord(record) {
-  return !!record && !!record.downloadUrl && !record.recording
+  return !!record && !!record.downloadUrl && !record.recording;
 }
 
 /**
@@ -137,8 +146,8 @@ export function canDownloadRecord(record) {
  */
 export function downloadRecord(record, channelName) {
   if (!canDownloadRecord(record)) {
-    ElMessage.warning('该录像暂不可下载（可能仍在录制或文件已丢失）')
-    return
+    ElMessage.warning("该录像暂不可下载（可能仍在录制或文件已丢失）");
+    return;
   }
-  downloadFile(record.downloadUrl, recordFileName(record, channelName))
+  downloadFile(record.downloadUrl, recordFileName(record, channelName));
 }

@@ -1,4 +1,4 @@
-import { ElMessageBox } from 'element-plus'
+import { ElMessageBox } from "element-plus";
 
 /**
  * 二次确认：「确定 / 取消」返回布尔。
@@ -16,16 +16,16 @@ import { ElMessageBox } from 'element-plus'
 export async function confirmAction(message, title, options = {}) {
   try {
     await ElMessageBox.confirm(message, title, {
-      type: 'warning',
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
+      type: "warning",
+      confirmButtonText: "确定",
+      cancelButtonText: "取消",
       ...options
-    })
-    return true
-  } catch (e) {
+    });
+    return true;
+  } catch {
     // 取消、点关闭、按 Esc 都走这里 —— 属于用户意图，不是错误
-    return false
+    return false;
   }
 }
 
-export default confirmAction
+export default confirmAction;

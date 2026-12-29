@@ -8,18 +8,23 @@
       <!-- 标题格式对齐 CMS（LiveGBS）：设备录像时间轴(设备-通道) -->
       <!-- 标题跟随视图模式：列表模式下还写「时间轴」会让人以为切错了 -->
       <h4 class="pb-title">
-        {{ viewMode === 'timeline' ? '设备录像时间轴' : '设备录像列表' }}({{ timelineTitle }})
+        {{ viewMode === "timeline" ? "设备录像时间轴" : "设备录像列表" }}({{
+          timelineTitle
+        }})
       </h4>
 
       <div class="pb-body">
-
         <!--
           按钮尺寸对齐 CMS 的 Bootstrap btn-sm：高 29px、字号 12px、圆角 3px。
           不用 el-button：element-plus 的 small 是 24px，和日期框并排会参差不齐。
         -->
         <div class="pb-toolbar">
           <div class="pb-tools-left">
-            <button class="cms-btn cms-btn-primary" title="返回上一页" @click="goBack">
+            <button
+              class="cms-btn cms-btn-primary"
+              title="返回上一页"
+              @click="goBack"
+            >
               <span class="cms-ico">‹</span> 返回
             </button>
             <span class="cms-gap" />
@@ -57,13 +62,28 @@
               :disabled="!current"
               title="下载当前正在回放的这一段录像"
               @click="downloadCurrent"
-            >下载</button>
+            >
+              下载
+            </button>
           </div>
 
           <div class="pb-tools-right">
             <el-button-group class="pb-daynav">
-              <button class="cms-btn cms-btn-sq" title="前一天" @click="shiftDay(-1)">‹</button>
-              <button class="cms-btn cms-btn-sq" title="后一天" :disabled="isToday" @click="shiftDay(1)">›</button>
+              <button
+                class="cms-btn cms-btn-sq"
+                title="前一天"
+                @click="shiftDay(-1)"
+              >
+                ‹
+              </button>
+              <button
+                class="cms-btn cms-btn-sq"
+                title="后一天"
+                :disabled="isToday"
+                @click="shiftDay(1)"
+              >
+                ›
+              </button>
             </el-button-group>
             <el-date-picker
               v-model="day"
@@ -81,9 +101,11 @@
               :disabled="searching"
               title="按当前通道与日期重新检索"
               @click="search"
-            >检索</button>
+            >
+              检索
+            </button>
             <button class="cms-btn" @click="toggleView">
-              {{ viewMode === 'timeline' ? '列表视图' : '时间轴视图' }}
+              {{ viewMode === "timeline" ? "列表视图" : "时间轴视图" }}
             </button>
           </div>
         </div>
@@ -98,17 +120,24 @@
           回到时间轴时能接着播、不用重新 INVITE。
         -->
         <div v-show="viewMode === 'timeline'" ref="playStage" class="pb-player">
-          <div ref="videoContainer" class="pb-video" />
+          <MediaPlayer
+            ref="player"
+            class="pb-video"
+            @fatal="msg => ElMessage.error(msg)"
+          />
           <div v-if="!current" class="pb-no-video">No Video</div>
-          <div v-if="seeking && current" class="pb-seeking">定位中…</div>
+          <div
+            v-if="seeking && current && !player?.needsGesture"
+            class="pb-seeking"
+          >
+            定位中…
+          </div>
           <!--
             源流没有音频帧时如实提示：ZLM 会把 WebRTC answer 的音频段标成
             a=inactive，浏览器根本不建音轨，用户点音量按钮也永远没声音，
             不说明就会被当成平台故障（现场多数水库球机本来就没接拾音器）。
           -->
-          <div v-if="current && noAudio" class="pb-no-audio">
-            该通道无音频
-          </div>
+          <div v-if="current && noAudio" class="pb-no-audio">该通道无音频</div>
         </div>
 
         <!--
@@ -135,7 +164,9 @@
               v-for="h in hourTicks"
               :key="'h' + h"
               :class="h === 0 ? 'time-text-first' : 'time-text'"
-            >{{ pad2(h) }}:00</div>
+            >
+              {{ pad2(h) }}:00
+            </div>
           </div>
           <div
             v-if="cursorPx !== null"
@@ -149,89 +180,108 @@
           </div>
         </div>
 
-      <!--
+        <!--
         列表与时间轴同源数据，切换不重新发起 SIP 查询。用 v-if 而非 v-else：
         时间轴用 v-show 保留 DOM（避免重建 288 个刻度块），v-else 只能跟 v-if 配对。
       -->
-      <el-table
-        v-if="viewMode === 'list'"
-        v-loading="searching"
-        :data="records"
-        stripe
-        table-layout="fixed"
-      >
-        <el-table-column v-if="!allNoFileName" label="文件名" min-width="240">
-          <template #default="{ row }">
-            <span class="mono">{{ shortName(row.filePath) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="开始时间" width="180">
-          <template #default="{ row }"><span class="mono">{{ prettyTime(row.startTime) }}</span></template>
-        </el-table-column>
-        <el-table-column label="结束时间" width="180">
-          <template #default="{ row }"><span class="mono">{{ prettyTime(row.endTime) }}</span></template>
-        </el-table-column>
-        <el-table-column label="大小" width="110" align="right">
-          <template #default="{ row }">{{ formatSize(row.fileSize) }}</template>
-        </el-table-column>
-        <el-table-column label="类型" width="100" align="center">
-          <template #default="{ row }">
-            <el-tag size="small" effect="plain">{{ typeLabel(row.type) }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="170" align="center" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="play(row)">
-              <el-icon><VideoPlay /></el-icon> 回放
-            </el-button>
-            <el-button
-              v-if="canDownload"
-              link
-              type="primary"
-              :loading="isDownloadingRow(row)"
-              :disabled="hasTaskOfRow(row)"
-              :title="downloadHint(row)"
-              @click="startDownload(row)"
+        <el-table
+          v-if="viewMode === 'list'"
+          v-loading="searching"
+          :data="records"
+          stripe
+          table-layout="fixed"
+        >
+          <el-table-column v-if="!allNoFileName" label="文件名" min-width="240">
+            <template #default="{ row }">
+              <span class="mono">{{ shortName(row.filePath) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="开始时间" width="180">
+            <template #default="{ row }"
+              ><span class="mono">{{
+                prettyTime(row.startTime)
+              }}</span></template
             >
-              <el-icon><Download /></el-icon> 下载
-            </el-button>
+          </el-table-column>
+          <el-table-column label="结束时间" width="180">
+            <template #default="{ row }"
+              ><span class="mono">{{ prettyTime(row.endTime) }}</span></template
+            >
+          </el-table-column>
+          <el-table-column label="大小" width="110" align="right">
+            <template #default="{ row }">{{
+              formatSize(row.fileSize)
+            }}</template>
+          </el-table-column>
+          <el-table-column label="类型" width="100" align="center">
+            <template #default="{ row }">
+              <el-tag size="small" effect="plain">{{
+                typeLabel(row.type)
+              }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column
+            label="操作"
+            width="170"
+            align="center"
+            fixed="right"
+          >
+            <template #default="{ row }">
+              <el-button link type="primary" @click="play(row)">
+                <el-icon><VideoPlay /></el-icon> 回放
+              </el-button>
+              <el-button
+                v-if="canDownload"
+                link
+                type="primary"
+                :loading="isDownloadingRow(row)"
+                :disabled="hasTaskOfRow(row)"
+                :title="downloadHint(row)"
+                @click="startDownload(row)"
+              >
+                <el-icon><Download /></el-icon> 下载
+              </el-button>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <div class="empty-cell">
+              {{ searched ? "当日无录像" : "选择通道与日期后检索" }}
+            </div>
           </template>
-        </el-table-column>
-        <template #empty>
-          <div class="empty-cell">{{ searched ? '当日无录像' : '选择通道与日期后检索' }}</div>
-        </template>
-      </el-table>
+        </el-table>
 
-      <div v-if="viewMode === 'list'" class="table-footer list-footer">
-        <span>
-          共 {{ records.length }} 条录像
-          <span v-if="downloads.runningCount" class="dl-hint">
-            · {{ downloads.runningCount }} 个后台下载进行中，可在右上角「下载任务」查看进度
+        <div v-if="viewMode === 'list'" class="table-footer list-footer">
+          <span>
+            共 {{ records.length }} 条录像
+            <span v-if="downloads.runningCount" class="dl-hint">
+              ·
+              {{ downloads.runningCount }}
+              个后台下载进行中，可在右上角「下载任务」查看进度
+            </span>
           </span>
-        </span>
-        <span class="lf-spacer" />
-        <!--
+          <span class="lf-spacer" />
+          <!--
           档位来自设备目录应答的 Info/DownloadSpeed。标准 9.9.1 b) 规定倍速由请求方在
           SDP 携带（a=downloadspeed:N），8 倍速下 1 小时录像约 7.5 分钟拿完。
           只影响下载；放列表页脚是因为时间轴视角根本不提供下载。
         -->
-        <template v-if="speedOptions.length > 1">
-          <span class="lf-label">下载方式</span>
-          <el-select
-            v-model="downloadSpeed"
-            size="small"
-            style="width: 132px"
-            title="完整：原始码率，时长与画面都准确（推荐存档）／快进：设备只推关键帧，画面会跳"
-          >
-            <el-option :value="1" label="完整（1x）" />
-            <el-option
-              v-for="n in speedOptions.filter((x) => x > 1)"
-              :key="n"
-              :value="n"
-              :label="`快进 ${n}x`"
-            />
-          </el-select>
-        </template>
+          <template v-if="speedOptions.length > 1">
+            <span class="lf-label">下载方式</span>
+            <el-select
+              v-model="downloadSpeed"
+              size="small"
+              style="width: 132px"
+              title="完整：原始码率，时长与画面都准确（推荐存档）／快进：设备只推关键帧，画面会跳"
+            >
+              <el-option :value="1" label="完整（1x）" />
+              <el-option
+                v-for="n in speedOptions.filter(x => x > 1)"
+                :key="n"
+                :value="n"
+                :label="`快进 ${n}x`"
+              />
+            </el-select>
+          </template>
         </div>
       </div>
     </div>
@@ -239,130 +289,132 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
-import { Download, Loading, VideoPlay } from '@element-plus/icons-vue'
-import { useRoute, useRouter } from 'vue-router'
-import { deviceApi, playbackApi, systemApi } from '@biz/api'
-import { resolvePlayUrls, hasPlayUrl } from '@biz/player/resolvePlayUrls'
-import { useLivePlayer } from '@biz/composables/useLivePlayer'
-import { useStreamPlayback } from '@biz/composables/useStreamPlayback'
-import { useDownloadStore } from '@biz/stores/download'
-import { useAuthStore } from '@biz/stores/auth'
+import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
+import { ElMessage } from "element-plus";
+import { Download, Loading, VideoPlay } from "@element-plus/icons-vue";
+import { useRoute, useRouter } from "vue-router";
+import { deviceApi, playbackApi } from "@biz/api";
+import MediaPlayer from "@biz/components/MediaPlayer.vue";
+import { useStreamPlayback } from "@biz/composables/useStreamPlayback";
+import { useDownloadStore } from "@biz/stores/download";
+import { useAuthStore } from "@biz/stores/auth";
 
-const route = useRoute()
-const router = useRouter()
-const auth = useAuthStore()
+const route = useRoute();
+const router = useRouter();
+const auth = useAuthStore();
 
 /** 后端下载接口要求 cloud:download，无权限时直接不画按钮，不让人点了才收 403。 */
-const canDownload = computed(() => auth.can('cloud:download'))
+const canDownload = computed(() => auth.can("cloud:download"));
 
 /** 本页有三个入口（通道列表/通道管理/直接打开），回退比固定路由更符合直觉；无历史时回首页。 */
 function goBack() {
   if (window.history.length > 1) {
-    router.back()
+    router.back();
   } else {
-    router.push('/dashboard')
+    router.push("/dashboard");
   }
 }
 /** 后台下载任务（全局）：本页只负责发起，进度统一在顶栏面板看。 */
-const downloads = useDownloadStore()
+const downloads = useDownloadStore();
 
-const channels = ref([])
-const records = ref([])
-const searching = ref(false)
-const searched = ref(false)
+const channels = ref([]);
+const records = ref([]);
+const searching = ref(false);
+const searched = ref(false);
 /** 区分「设备没答」与「答了但当天没录像」：两者都是空列表，但前者显示成没录像就是报假警。 */
-const deviceUnanswered = ref(false)
+const deviceUnanswered = ref(false);
 /** 设备未应答时后端的说明。单独存一份：提示条会消失，而设备原文（如 400 wait for recordinfo timeout[15s]）是判断找谁的唯一线索。 */
-const deviceNotice = ref('')
-const query = reactive({ channelKey: '' })
+const deviceNotice = ref("");
+const query = reactive({ channelKey: "" });
 /** 呈现视角：`timeline` 时间轴（默认）/ `list` 明细列表。 */
-const viewMode = ref('timeline')
+const viewMode = ref("timeline");
 
 /**
  * 查询日期，形如 2026-10-26。只允许按天查：设备返回的是「与区间有交集」的录像段，
  * 任意区间会让一半结果落在框外，时间轴也无法定位色块。
  */
-const day = ref(todayStr())
+const day = ref(todayStr());
 
-const current = ref(null)
-const mediaHttpPort = ref(null)
+const current = ref(null);
 
-/** 播放器容器（LivePlayer 在内部创建 video 元素）。 */
-const videoContainer = ref(null)
-const player = useLivePlayer(videoContainer)
+const player = ref(null);
+let playSeq = 0;
+let activeSource = null;
 /** 播放区容器：列表视图点「回放」后要滚到这里（否则画面在屏幕外，看不到自己在播）。 */
-const playStage = ref(null)
-const playing = computed(() => player.playing.value)
+const playStage = ref(null);
+const playing = computed(() => !!player.value?.playing);
 /** 源流没有音轨（`hasAudio` 为 `null` 是还没测出来，不能提示）。 */
-const noAudio = computed(() => player.hasAudio.value === false)
+const noAudio = computed(() => player.value?.hasAudio === false);
 
-const serial = computed(() => query.channelKey.split('/')[0] || '')
-const code = computed(() => query.channelKey.split('/')[1] || '')
+const serial = computed(() => query.channelKey.split("/")[0] || "");
+const code = computed(() => query.channelKey.split("/")[1] || "");
 
 /** 标题用编码而非名称：本平台就有两个「南坑水库」，只有编码能唯一定位到一路通道。 */
 const timelineTitle = computed(() => {
-  if (!serial.value || !code.value) return '未选择通道'
-  return `${serial.value}-${code.value}`
-})
+  if (!serial.value || !code.value) return "未选择通道";
+  return `${serial.value}-${code.value}`;
+});
 
 /** 设备目录应答里的 Info/DownloadSpeed（本现场实测均为 1/2/4/8）；没报时只给 1 倍速。 */
 const speedOptions = computed(() => {
-  const ch = channels.value.find((c) => `${c.deviceId}/${c.id}` === query.channelKey)
-  const list = String(ch?.downloadSpeed || '')
-    .split('/')
-    .map((s) => Number.parseInt(s.trim(), 10))
-    .filter((n) => Number.isFinite(n) && n >= 1)
-  return list.length ? [...new Set(list)].sort((a, b) => a - b) : [1]
-})
+  const ch = channels.value.find(
+    c => `${c.deviceId}/${c.id}` === query.channelKey
+  );
+  const list = String(ch?.downloadSpeed || "")
+    .split("/")
+    .map(s => Number.parseInt(s.trim(), 10))
+    .filter(n => Number.isFinite(n) && n >= 1);
+  return list.length ? [...new Set(list)].sort((a, b) => a - b) : [1];
+});
 
 /**
  * 下载倍速，默认 1 且不自动取最高档：设备对 a=downloadspeed:8 只推关键帧
  * （同一 3 分钟段：1 倍速 ≈360MB 完整流，8 倍速 14MB 且媒体时间跨 851 秒），
  * 且按墙钟计时导致录制范围不可控。存档必须用完整模式。
  */
-const downloadSpeed = ref(1)
+const downloadSpeed = ref(1);
 
 /** 当前通道的展示名（下载任务列表用）。 */
 const channelLabel = computed(() => {
-  const ch = channels.value.find((c) => `${c.deviceId}/${c.id}` === query.channelKey)
-  return ch ? (ch.customName || ch.name || ch.id) : code.value
-})
+  const ch = channels.value.find(
+    c => `${c.deviceId}/${c.id}` === query.channelKey
+  );
+  return ch ? ch.customName || ch.name || ch.id : code.value;
+});
 
 /** 表格行唯一键：同一通道可能有多个录像段，必须带上起止时间。 */
 function rowKeyOf(row) {
-  return `${row?.startTime || ''}|${row?.endTime || ''}`
+  return `${row?.startTime || ""}|${row?.endTime || ""}`;
 }
 
 /** 多数设备（LiveGBS、国产摄像机）不填 FilePath，240px 空列会把表格撑出横向滚动，整列隐藏。 */
 const allNoFileName = computed(
-  () => records.value.length > 0 && records.value.every((r) => !r.filePath)
-)
+  () => records.value.length > 0 && records.value.every(r => !r.filePath)
+);
 
 /* ==================== 时间轴 ==================== */
 
 /** 一天的毫秒数：时间轴的横轴全长就是这个常数。 */
-const DAY_MS = 24 * 3600 * 1000
+const DAY_MS = 24 * 3600 * 1000;
 
 /** 查询日 00:00:00 的本地毫秒时间戳；日期非法时为 null。 */
 const dayStartMs = computed(() => {
-  if (!day.value) return null
-  const t = new Date(`${day.value}T00:00:00`).getTime()
-  return Number.isFinite(t) ? t : null
-})
+  if (!day.value) return null;
+  const t = new Date(`${day.value}T00:00:00`).getTime();
+  return Number.isFinite(t) ? t : null;
+});
 
 /** 时间串按本地时区解析。带空格的形式在部分浏览器返回 Invalid Date，统一换成 T。 */
 function parseWall(v) {
-  if (!v) return NaN
-  const t = new Date(String(v).trim().replace(' ', 'T')).getTime()
-  return Number.isFinite(t) ? t : NaN
+  if (!v) return NaN;
+  const t = new Date(String(v).trim().replace(" ", "T")).getTime();
+  return Number.isFinite(t) ? t : NaN;
 }
 
 function fmtClock(ms) {
-  const d = new Date(ms)
-  const p = (n) => String(n).padStart(2, '0')
-  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+  const d = new Date(ms);
+  const p = n => String(n).padStart(2, "0");
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
 /**
@@ -371,19 +423,19 @@ function fmtClock(ms) {
  * 最小宽度 0.1%（≈86 秒）：几秒的碎片段按真实比例不足 1px，看不见会被当成没查出来。
  */
 const timelineSegments = computed(() => {
-  const base = dayStartMs.value
-  if (base === null) return []
-  const out = []
+  const base = dayStartMs.value;
+  if (base === null) return [];
+  const out = [];
   for (const r of records.value) {
-    const a = parseWall(r.startTime)
-    const b = parseWall(r.endTime)
-    if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) continue
-    const s = Math.max(a, base)
-    const e = Math.min(b, base + DAY_MS)
-    if (e <= s) continue
+    const a = parseWall(r.startTime);
+    const b = parseWall(r.endTime);
+    if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) continue;
+    const s = Math.max(a, base);
+    const e = Math.min(b, base + DAY_MS);
+    if (e <= s) continue;
     out.push({
       row: r,
-      type: String(r.type || 'time').toLowerCase(),
+      type: String(r.type || "time").toLowerCase(),
       startMs: a,
       endMs: b,
       clippedStartMs: s,
@@ -392,88 +444,94 @@ const timelineSegments = computed(() => {
       width: Math.max(((e - s) / DAY_MS) * 100, 0.1),
       // 跨天段：提示里要说清楚「只显示了当天这部分」
       clipped: a < base || b > base + DAY_MS
-    })
+    });
   }
-  return out
-})
+  return out;
+});
 
 /* ==================== CMS 风格时间轴 ==================== */
 
 /** 一天 1440 分钟 → 1440px（1px = 1 分钟），与 CMS 写死的一致；窗口窄时右侧裁掉，不做自适应。 */
-const TIME_AXIS_PX = 1440
+const TIME_AXIS_PX = 1440;
 
 /** 每个刻度块代表的分钟数：1440px / 288 块 = 5px = 5 分钟。 */
-const MINUTE_BLOCK_MIN = 5
+const MINUTE_BLOCK_MIN = 5;
 
 /** 一天有多少个刻度块。 */
-const MINUTE_BLOCK_COUNT = TIME_AXIS_PX / MINUTE_BLOCK_MIN
+const MINUTE_BLOCK_COUNT = TIME_AXIS_PX / MINUTE_BLOCK_MIN;
 
 /** 两位补零。 */
 function pad2(n) {
-  return String(n).padStart(2, '0')
+  return String(n).padStart(2, "0");
 }
 
 /** 小时刻度：0..23（CMS 显示到 23:00，不显示 24:00）。 */
-const hourTicks = Array.from({ length: 24 }, (_, i) => i)
+const hourTicks = Array.from({ length: 24 }, (_, i) => i);
 
 /**
  * 288 个刻度块，标记每个 5 分钟区间有没有录像。CMS 是「一整排等宽小块」而不是
  * 任意宽度的矩形，必须按分钟网格离散化：段覆盖到的块都点亮，1 秒的碎片段也点亮整块。
  */
 const minuteBlocks = computed(() => {
-  const base = dayStartMs.value
-  const has = new Array(MINUTE_BLOCK_COUNT).fill(false)
-  const rules = new Array(MINUTE_BLOCK_COUNT).fill(null)
+  const base = dayStartMs.value;
+  const has = new Array(MINUTE_BLOCK_COUNT).fill(false);
+  const rules = new Array(MINUTE_BLOCK_COUNT).fill(null);
   if (base !== null) {
-    const blockMs = MINUTE_BLOCK_MIN * 60_000
+    const blockMs = MINUTE_BLOCK_MIN * 60_000;
     for (const s of timelineSegments.value) {
-      const from = Math.max(0, Math.floor((s.clippedStartMs - base) / blockMs))
-      const to = Math.min(MINUTE_BLOCK_COUNT, Math.ceil((s.clippedEndMs - base) / blockMs))
+      const from = Math.max(0, Math.floor((s.clippedStartMs - base) / blockMs));
+      const to = Math.min(
+        MINUTE_BLOCK_COUNT,
+        Math.ceil((s.clippedEndMs - base) / blockMs)
+      );
       for (let i = from; i < to; i++) {
-        has[i] = true
+        has[i] = true;
         // 同一块被多段覆盖时只留第一段的提示，够用了
-        if (!rules[i]) rules[i] = s
+        if (!rules[i]) rules[i] = s;
       }
     }
   }
   return has.map((h, i) => ({
     i,
     has: h,
-    tip: h && rules[i] ? segTitle(rules[i]) : ''
-  }))
-})
+    tip: h && rules[i] ? segTitle(rules[i]) : ""
+  }));
+});
 
 /**
  * 红色游标的像素位置。优先跟播放进度；没在播放时退回当前时刻（CMS 的红线就是「现在」）。
  * 非今天且没在播放时返回 null —— 历史日期上画「今天此刻」是错的。
  */
 const cursorPx = computed(() => {
-  const base = dayStartMs.value
-  if (base === null) return null
+  const base = dayStartMs.value;
+  if (base === null) return null;
   if (playhead.value) {
-    return Math.min(TIME_AXIS_PX, Math.max(0, (playhead.value.percent / 100) * TIME_AXIS_PX))
+    return Math.min(
+      TIME_AXIS_PX,
+      Math.max(0, (playhead.value.percent / 100) * TIME_AXIS_PX)
+    );
   }
-  const now = nowTick.value
-  if (now < base || now >= base + DAY_MS) return null
-  return ((now - base) / DAY_MS) * TIME_AXIS_PX
-})
+  const now = nowTick.value;
+  if (now < base || now >= base + DAY_MS) return null;
+  return ((now - base) / DAY_MS) * TIME_AXIS_PX;
+});
 
 /** 只到 HH:mm：CMS 的游标标签是 60px 宽，带秒会溢出。 */
 const cursorClock = computed(() => {
-  const text = playhead.value ? playhead.value.clock : fmtClock(nowTick.value)
-  return text.slice(0, 5)
-})
+  const text = playhead.value ? playhead.value.clock : fmtClock(nowTick.value);
+  return text.slice(0, 5);
+});
 
 /** 时间轴 / 列表 视角切换（CMS 是一个按钮，不是单选组）。 */
 function toggleView() {
-  viewMode.value = viewMode.value === 'timeline' ? 'list' : 'timeline'
+  viewMode.value = viewMode.value === "timeline" ? "list" : "timeline";
 }
 
 /** 色块的悬浮提示：起止 + 时长（跨天段额外说明）。 */
 function segTitle(s) {
-  const dur = fmtDuration((s.endMs - s.startMs) / 1000)
-  const tail = s.clipped ? '（跨天段，此处只画当日部分）' : ''
-  return `${fmtClock(s.startMs)} ~ ${fmtClock(s.endMs)}，时长 ${dur}${tail}`
+  const dur = fmtDuration((s.endMs - s.startMs) / 1000);
+  const tail = s.clipped ? "（跨天段，此处只画当日部分）" : "";
+  return `${fmtClock(s.startMs)} ~ ${fmtClock(s.endMs)}，时长 ${dur}${tail}`;
 }
 
 /**
@@ -481,21 +539,22 @@ function segTitle(s) {
  * 窗口窄时它只有几百像素而轨道仍是 1440px，用它当分母实测点 15:00 会跳到 23:00 的段。
  */
 function trackPoint(ev) {
-  const base = dayStartMs.value
-  if (base === null) return null
-  const rule = ev.currentTarget
-  const track = rule && rule.querySelector ? rule.querySelector('.time-day') : null
-  const rect = (track || rule).getBoundingClientRect()
-  if (!rect.width) return null
-  const ratio = Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width))
-  return { at: base + ratio * DAY_MS, percent: ratio * 100 }
+  const base = dayStartMs.value;
+  if (base === null) return null;
+  const rule = ev.currentTarget;
+  const track =
+    rule && rule.querySelector ? rule.querySelector(".time-day") : null;
+  const rect = (track || rule).getBoundingClientRect();
+  if (!rect.width) return null;
+  const ratio = Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width));
+  return { at: base + ratio * DAY_MS, percent: ratio * 100 };
 }
 
 /** 「当前时刻」脉冲：Date.now() 不是响应式的，直接写在 computed 里会被缓存住，需定时器推进。 */
-const nowTick = ref(Date.now())
+const nowTick = ref(Date.now());
 
 /** nowTick 的定时器句柄。 */
-let nowTimer = null
+let nowTimer = null;
 
 /**
  * 时间轴点击：命中当前正在播的段 → 定位到该时刻；命中别的段或未起播 → 从该时刻起播。
@@ -504,168 +563,155 @@ let nowTimer = null
  * 区别只是同段时不需要重建 tab / 重新选通道。
  */
 function onTrackClick(ev) {
-  const base = dayStartMs.value
-  if (base === null) return
-  const point = trackPoint(ev)
-  if (!point) return
+  const base = dayStartMs.value;
+  if (base === null) return;
+  const point = trackPoint(ev);
+  if (!point) return;
   const hit = timelineSegments.value.find(
-    (s) => point.at >= s.clippedStartMs && point.at < s.clippedEndMs
-  )
+    s => point.at >= s.clippedStartMs && point.at < s.clippedEndMs
+  );
   if (!hit) {
-    ElMessage.info('该时刻没有录像')
-    return
+    ElMessage.info("该时刻没有录像");
+    return;
   }
-  const offset = Math.floor((point.at - parseWall(hit.row.startTime)) / 1000)
+  const offset = Math.floor((point.at - parseWall(hit.row.startTime)) / 1000);
   /*
    * 同段走 seekTo（带防抖），条件里不能带 playing.value：缓冲/重连时它并非 true，
    * 会掉进下面的 play() —— 那会重新请求 playback/start，丢掉防抖后连拖多次就变成
    * 多次并发重建会话。
    */
   if (current.value && hit.row === current.value) {
-    seekTo(Math.max(0, offset))
-    return
+    seekTo(Math.max(0, offset));
+    return;
   }
-  play(hit.row, { startOffset: Math.max(0, offset) })
+  play(hit.row, { startOffset: Math.max(0, offset) });
 }
 
 /* ==================== 设备录像状态 ==================== */
 
 /** 设备侧的录像类型 → 中文（与时间轴图例保持一致）。 */
-const TYPE_LABELS = { time: '定时', alarm: '报警', manual: '手动' }
+const TYPE_LABELS = { time: "定时", alarm: "报警", manual: "手动" };
 
 function typeLabel(type) {
-  return TYPE_LABELS[String(type || 'time').toLowerCase()] || type || '定时'
+  return TYPE_LABELS[String(type || "time").toLowerCase()] || type || "定时";
 }
 
 /** 表格里的时间去掉 ISO 的 `T`（设备不填 filePath 时它是最重要的列之一）。 */
 function prettyTime(v) {
-  return v ? String(v).replace('T', ' ') : '—'
+  return v ? String(v).replace("T", " ") : "—";
 }
-
 
 async function loadChannels() {
   try {
-    const data = await deviceApi.channelList({ start: 0, limit: 1000 })
-    channels.value = data?.channelList || []
+    const data = await deviceApi.channelList({ start: 0, limit: 1000 });
+    channels.value = data?.channelList || [];
   } catch (e) {
-    ElMessage.error(e.message || '加载通道失败')
+    ElMessage.error(e.message || "加载通道失败");
   }
-}
-
-/** 确保已拿到媒体端口（播放地址要用它与当前主机名重写）。 */
-async function ensureMediaPort() {
-  if (mediaHttpPort.value) return true
-  try {
-    const info = await systemApi.serverinfo()
-    mediaHttpPort.value = info?.mediaHttp
-  } catch (e) {
-    // 拿不到端口不影响播放地址拼装（缺省用后端返回的原始地址）
-  }
-  return true
 }
 
 /** 换通道后直接查当天：用户已经选了通道，还要再点一次「检索」是多余动作。 */
 function onChannelChange() {
-  records.value = []
-  searched.value = false
-  deviceUnanswered.value = false
-  deviceNotice.value = ''
+  releasePlayback();
+  records.value = [];
+  searched.value = false;
+  deviceUnanswered.value = false;
+  deviceNotice.value = "";
   // 设备侧检索是串行问答，同通道并发查询会互相覆盖应答回调，一次切换只发一条
-  search()
+  search();
 }
 
 /** 日期 → `YYYY-MM-DD`（本地时区，不用 toISOString 以免被 UTC 拉走一天）。 */
 function fmtDate(d) {
-  const p = (n) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+  const p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
 /** 时间 → `YYYY-MM-DD HH:mm:ss`（设备侧检索入参的格式）。 */
 function fmtFull(d) {
-  const p = (n) => String(n).padStart(2, '0')
-  return `${fmtDate(d)} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+  const p = n => String(n).padStart(2, "0");
+  return `${fmtDate(d)} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
 function todayStr() {
-  return fmtDate(new Date())
+  return fmtDate(new Date());
 }
 
 /** 是否已在「今天」：今天之后没有录像可查，后一天/今天按钮置灰。 */
-const isToday = computed(() => day.value >= todayStr())
+const isToday = computed(() => day.value >= todayStr());
 
 /** 查询区间：当天 00:00:00 ~ 23:59:59。 */
-const dayStartTime = computed(() => (day.value ? `${day.value} 00:00:00` : ''))
-const dayEndTime = computed(() => (day.value ? `${day.value} 23:59:59` : ''))
+const dayStartTime = computed(() => (day.value ? `${day.value} 00:00:00` : ""));
+const dayEndTime = computed(() => (day.value ? `${day.value} 23:59:59` : ""));
 
 /** 翻一天。不允许翻到未来（设备上不可能有未来的录像）。 */
 function shiftDay(n) {
-  if (!day.value) return
-  const d = new Date(`${day.value}T00:00:00`)
-  if (!Number.isFinite(d.getTime())) return
-  d.setDate(d.getDate() + n)
-  if (fmtDate(d) > todayStr()) return
-  day.value = fmtDate(d)
-  search()
+  if (!day.value) return;
+  const d = new Date(`${day.value}T00:00:00`);
+  if (!Number.isFinite(d.getTime())) return;
+  d.setDate(d.getDate() + n);
+  if (fmtDate(d) > todayStr()) return;
+  day.value = fmtDate(d);
+  search();
 }
 
 function goToday() {
-  day.value = todayStr()
-  search()
+  day.value = todayStr();
+  search();
 }
 
 function onDayChange() {
-  if (query.channelKey) search()
+  if (query.channelKey) search();
 }
 
 /** 空列表有三种原因，文案必须分开：「设备没答」说成「当日没有录像」是报假警。 */
 const timelineEmptyText = computed(() => {
-  if (!searched.value) return '选择通道后点「检索」'
+  if (!searched.value) return "选择通道后点「检索」";
   if (deviceUnanswered.value) {
-    return deviceNotice.value || '设备未应答检索，无法确认当日是否有录像'
+    return deviceNotice.value || "设备未应答检索，无法确认当日是否有录像";
   }
-  return '当日没有录像'
-})
+  return "当日没有录像";
+});
 
 /** 检索序号：只认最后一次的结果。设备检索要几秒，先发的晚回来会把新通道的结果覆盖成旧通道。 */
-let searchSeq = 0
+let searchSeq = 0;
 
 async function search() {
   if (!query.channelKey) {
-    ElMessage.warning('请先选择通道')
-    return
+    ElMessage.warning("请先选择通道");
+    return;
   }
   if (!day.value) {
-    ElMessage.warning('请选择日期')
-    return
+    ElMessage.warning("请选择日期");
+    return;
   }
-  const seq = ++searchSeq
-  searching.value = true
+  const seq = ++searchSeq;
+  searching.value = true;
   try {
     const data = await playbackApi.recordList({
       serial: serial.value,
       code: code.value,
       starttime: dayStartTime.value,
       endtime: dayEndTime.value
-    })
+    });
     // 期间用户又换了通道/日期：这次结果已经过期，丢弃
-    if (seq !== searchSeq) return
-    records.value = data?.recordList || []
-    searched.value = true
-    deviceUnanswered.value = data?.deviceAnswered === false
-    deviceNotice.value = data?.notice || ''
+    if (seq !== searchSeq) return;
+    records.value = data?.recordList || [];
+    searched.value = true;
+    deviceUnanswered.value = data?.deviceAnswered === false;
+    deviceNotice.value = data?.notice || "";
     // 设备没应答 ≠ 没有录像：后端 notice 会说明（含“下面是缓存结果”），不要一律弹「当日无录像」
     if (deviceUnanswered.value) {
-      ElMessage.warning(data.notice || '设备未应答录像检索')
+      ElMessage.warning(data.notice || "设备未应答录像检索");
     } else if (!records.value.length) {
-      ElMessage.info('当日无录像')
+      ElMessage.info("当日无录像");
     }
   } catch (e) {
-    if (seq === searchSeq) ElMessage.error(e.message || '检索失败')
+    if (seq === searchSeq) ElMessage.error(e.message || "检索失败");
   } finally {
-    if (seq === searchSeq) searching.value = false
+    if (seq === searchSeq) searching.value = false;
   }
 }
-
 
 /**
  * 发起回放并播放。
@@ -674,84 +720,55 @@ async function search() {
  * @param {number} [opts.startOffset] 从本段第几秒开始播（拖动定位用）
  */
 async function play(row, opts = {}) {
-  // 用户主动点播 / 换段才算新的一轮，重置泵障重建预算（内部重拉沿用）
-  if (!opts.rebuild) stall.reset()
-  const offset = Math.max(0, Math.floor(Number(opts.startOffset) || 0))
+  const request = ++playSeq;
+  if (!opts.rebuild) {
+    ++seekRestartSeq;
+    stall.reset();
+    clearSeeking();
+  }
+  clearTimeout(seekTimer);
+  pendingSeek = null;
+  player.value?.stop();
+  const offset = Math.max(0, Math.floor(Number(opts.startOffset) || 0));
   // 画面在页面顶部，列表里点「回放」时它可能已在屏幕外，滚进视野
   if (playStage.value) {
-    playStage.value.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    playStage.value.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
   // 先请求后起播：请求被拒（如通道正在后台下载、会话被锁）时不会留下「有画面但空白」的状态
-  await ensureMediaPort()
+  activeSource = { serial: serial.value, code: code.value };
 
-  let info = null
+  let info = null;
   try {
     // 回放响应已包含全部播放地址
     info = await playbackApi.start({
-      serial: serial.value,
-      code: code.value,
+      ...activeSource,
       filePath: row.filePath,
       // 定位靠「改 INVITE 的 t= 起点」，不是靠设备侧的 npt 跳转，见 seekTo
       starttime: offset > 0 ? addSeconds(row.startTime, offset) : row.startTime,
       endtime: row.endTime
-    })
+    });
   } catch (e) {
-    ElMessage.error(e.message || '回放启动失败')
-    return
+    if (request === playSeq) ElMessage.error(e.message || "回放启动失败");
+    return;
   }
-
-  current.value = row
+  if (request !== playSeq) return;
+  current.value = row;
   // 进度条总长取录像段的起止时间差；位置归零
-  segmentSeconds.value = segmentLengthOf(row)
+  segmentSeconds.value = segmentLengthOf(row);
   // 本段从第 offset 秒开始推，媒体时间轴的 0 点对应段内这个位置
-  positionOffset.value = offset
-  if (seekTimer) {
-    clearTimeout(seekTimer)
-    seekTimer = null
-  }
-  pendingSeek = null
-  /*
-   * 不在开头清「定位中」：它由 {@link #restartAt} 负责起止。
-   * 重新 INVITE 要 2~3 秒，遮罩留在起播完成前才符合用户预期
-   * （拖动后盖一下「定位中…」，画面出来就消失）。
-   */
-  await sleep(120)
-
-  const urls = resolvePlayUrls(info, mediaHttpPort.value)
-  /*
-   * 优先 WebRTC，退回 WS-FLV。不走纯 FLV：video.js 9 + videojs-flvjs 的 flv 源
-   * 处理器注册不全，Html5.canPlayType() 会抛异常，被判成「不支持的类型」后
-   * 起播看门狗反复重拉（表现为一直转圈）。
-   */
-  const playbackProto = urls.webrtc ? 'webrtc' : 'wsflv'
-  /*
-   * 地址校验与其他视图同口径（hasPlayUrl）。早先这里写成
-   * {@code !urls.wsFlv && !urls.webrtc}，把 HLS 漏在外 ——
-   * 只返回 HLS 地址的来源会被误判成「取不到回放地址」。
-   */
-  if (!hasPlayUrl(playbackProto, urls)) {
-    ElMessage.error('未获取到回放地址')
-    return
-  }
-  await player.play(playbackKey.value, urls, {
-    proto: playbackProto,
-    // 不传 _vod：国标回放的媒体面就是设备主动推 RTP，与直播同形状。按点播传会让
-    // flv.js 去等一个永远不会来的时长；定位入口是页面自己的时间轴，不依赖进度条。
-    // 控制栏保持开启（引擎默认）：曾传 _noControls:true 而页面并未自备控件，
-    // 导致没有暂停/音量/全屏/截图。进度条由引擎按实时流统一隐藏。
-    // 必须接 onStall，否则看门狗触发后什么也不发生。播放器自己重连没用 —— 连的是同一个媒体源；
-    // 这里要停会话 + 重新 INVITE（换 SSRC、ZLM 重建媒体源）。
-    // 典型成因：某下级平台应答后 11 秒才推视频，ZLM 等轨道超时会把 H264 轨永久丢弃。
+  positionOffset.value = offset;
+  // 设备录像的会话键必须带 _playback，裸通道键会接到直播。
+  const ok = await player.value?.playStream(playbackKey.value, info, {
     onStall: () => stall.handleStall(),
     // 稳定播放 10 秒后归还重拉预算，否则几次无关的起播故障会把预算永久耗光
     onStable: () => stall.refund(),
     // 官方控件动作 → 国标 SIP 指令（定位 = 重新 INVITE；暂停/续播/倍速走 INFO）
     vod: {
       duration: segmentSeconds.value,
-      onSeek: (sec) => seekTo(sec),
-      onPause: () => control('pause'),
+      onSeek: sec => seekTo(sec),
+      onPause: () => control("pause"),
       onResume: () => resumePlayback(),
-      onRate: (rate) => control('scale', { scale: rate }),
+      onRate: rate => control("scale", { scale: rate }),
       /*
        * 媒体时间轴突变校正：段内位置 = positionOffset + 媒体时间，
        * 媒体自己跳了 N 秒就要把 offset 反向退掉 N 秒，否则跳转被计入两次。
@@ -765,21 +782,26 @@ async function play(row, opts = {}) {
        * （画面已经恢复、右上角还挂着「定位中…」）。
        * 时间轴一旦开始变化就说明新流已经有数据，遮罩的使命就结束了。
        */
-      onJump: (delta) => {
+      onJump: delta => {
         if (delta > 0) {
-          positionOffset.value = Math.max(0, (positionOffset.value || 0) - delta)
+          positionOffset.value = Math.max(
+            0,
+            (positionOffset.value || 0) - delta
+          );
         }
-        clearSeeking()
+        clearSeeking();
       }
     }
-  })
+  });
+  if (request !== playSeq || !ok) return;
   /*
    * 重新 INVITE 后设备回到 1 倍速，把用户选定的倍速补发回去 ——
    * 拖动定位 / 卡顿重拉都会走这里，否则「设了 2 倍速，拖一下进度条就变回 1 倍速」。
    * 不能放在 play() 开头：会话刚建、INFO 可能早于设备侧回 ACK 而丢失。
    */
   if (playRate.value !== 1) {
-    await control('scale', { scale: playRate.value })
+    await control("scale", { scale: playRate.value });
+    if (request !== playSeq) return;
   }
   /*
    * 起播完成就撤「定位中」。
@@ -790,17 +812,19 @@ async function play(row, opts = {}) {
    * 但走 {@code play()}（换段 / 首次点播）时根本没人清，画面恢复了遮罩还在。
    * 这里无条件清一次，配合 restartAt 的清理构成兜底。
    */
-  clearSeeking()
+  clearSeeking();
 }
 
 /** 把 {"YYYY-MM-DDTHH:mm:ss"} 加上若干秒，返回同格式字符串。 */
 function addSeconds(timeStr, seconds) {
-  const t = new Date(String(timeStr).replace(' ', 'T')).getTime()
-  if (!Number.isFinite(t)) return timeStr
-  const d = new Date(t + seconds * 1000)
-  const p = (n) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
-    + `T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+  const t = new Date(String(timeStr).replace(" ", "T")).getTime();
+  if (!Number.isFinite(t)) return timeStr;
+  const d = new Date(t + seconds * 1000);
+  const p = n => String(n).padStart(2, "0");
+  return (
+    `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` +
+    `T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+  );
 }
 
 /**
@@ -811,29 +835,29 @@ function addSeconds(timeStr, seconds) {
  *
  * <p>具体怎么定位（为什么不用 npt）见 {@link #flushSeek}。
  */
-let seekTimer = null
-let pendingSeek = null
+let seekTimer = null;
+let pendingSeek = null;
 function seekTo(sec) {
-  const row = current.value
-  if (!row) return
-  pendingSeek = Math.max(0, Math.floor(Number(sec) || 0))
-  if (seekTimer) clearTimeout(seekTimer)
+  const row = current.value;
+  if (!row) return;
+  pendingSeek = Math.max(0, Math.floor(Number(sec) || 0));
+  if (seekTimer) clearTimeout(seekTimer);
   seekTimer = setTimeout(() => {
-    seekTimer = null
-    if (pendingSeek !== null) flushSeek(pendingSeek)
-  }, 200)
+    seekTimer = null;
+    if (pendingSeek !== null) flushSeek(pendingSeek);
+  }, 200);
 }
 
 /** 正在等设备执行定位（画面上盖一层提示，避免「卡住了」的错觉）。 */
-const seeking = ref(false)
-let seekingTimer = null
+const seeking = ref(false);
+let seekingTimer = null;
 
 function clearSeeking() {
   if (seekingTimer) {
-    clearTimeout(seekingTimer)
-    seekingTimer = null
+    clearTimeout(seekingTimer);
+    seekingTimer = null;
   }
-  seeking.value = false
+  seeking.value = false;
 }
 
 /**
@@ -866,9 +890,9 @@ function clearSeeking() {
  * 「拖了不准」比「拖了等两秒」严重得多。
  */
 async function flushSeek(offset) {
-  pendingSeek = null
-  clearSeeking()
-  await restartAt(offset)
+  pendingSeek = null;
+  clearSeeking();
+  await restartAt(offset);
 }
 
 /**
@@ -878,7 +902,7 @@ async function flushSeek(offset) {
  * 第一个的 stop 会把第二个刚建好的会话停掉，表现为「拖了反而没画面」。
  * 只保留最后一次 —— 与用户预期一致（他要的是最后落点的画面）。
  */
-let seekRestartSeq = 0
+let seekRestartSeq = 0;
 
 /**
  * 从本段第 offsetSeconds 秒重新开始播放（停会话 → 重新 INVITE）。
@@ -886,44 +910,46 @@ let seekRestartSeq = 0
  * <p>既是拖动定位的主路径（见 {@link #flushSeek}），也是画面卡死自愈的手段。
  */
 async function restartAt(offsetSeconds) {
-  const row = current.value
-  if (!row) return
-  const seq = ++seekRestartSeq
+  const row = current.value;
+  if (!row) return;
+  const seq = ++seekRestartSeq;
   // 重新 INVITE 要 2~3 秒黑屏，盖一层「定位中…」避免用户以为没反应
-  seeking.value = true
+  seeking.value = true;
   try {
-    await playbackApi.stop({ serial: serial.value, code: code.value })
+    await playbackApi.stop({ serial: serial.value, code: code.value });
   } catch (e) {
     // 会话可能已不存在（设备已 BYE），继续重开即可
   }
   // stop 期间用户又拖了：这次已经过期，直接放弃（新的那次会自己重建）
-  if (seq !== seekRestartSeq) {
-    clearSeeking()
-    return
+  if (seq !== seekRestartSeq) return;
+  try {
+    await play(row, { rebuild: true, startOffset: offsetSeconds });
+  } finally {
+    if (seq === seekRestartSeq) clearSeeking();
   }
-  await play(row, { rebuild: true, startOffset: offsetSeconds })
-  clearSeeking()
 }
 
 /**
  * 画面未就绪的自愈（停会话 + 按当前位置重新 INVITE），单轮最多 2 次。
  *
- * <p>预算逻辑已抽到 {@link useStreamPlayback}（四个视图共用一份）。
+ * 重建次数由 useStreamPlayback 管理。
  * 本页独有的只有 {@code replay} 的语义：
  * <b>必须用 {@link #playPosition}（段内位置），不能用 {@code player.position}</b>。
  * 后者是媒体时间轴的原始值，从段中间起播时它是 0；
  * 早先这里传了它，于是拖到 9:14 后只要看门狗碰一次就会从段起点（8:00）重推。
  */
 const stall = useStreamPlayback({
-  stopSession: () => playbackApi.stop({ serial: serial.value, code: code.value }),
+  // restartAt 已经发送 stop，避免对同一会话连续停止两次。
   replay: () => {
-    const row = current.value
-    if (!row) return
-    return restartAt(Math.floor(playPosition.value || 0))
+    const row = current.value;
+    if (!row) return;
+    return restartAt(Math.floor(playPosition.value || 0));
   },
-  onExhausted: () => ElMessage.error(
-    '画面无法就绪，已重试多次。请返回后重新点播，或检查设备推流')
-})
+  onExhausted: () =>
+    ElMessage.error(
+      "画面无法就绪，已重试多次。请返回后重新点播，或检查设备推流"
+    )
+});
 
 /* ==================== 录像下载 ==================== */
 /*
@@ -940,15 +966,14 @@ const stall = useStreamPlayback({
  * @param override seconds 指定时长、speed 指定倍速（框选下载用它强制 1 倍速，不能叠加掉帧的倍速）
  */
 async function startDownload(row, override = {}) {
-  const seconds = override.seconds || segmentLengthOf(row)
+  const seconds = override.seconds || segmentLengthOf(row);
   if (!seconds) {
-    ElMessage.warning('该录像段缺少起止时间，无法下载')
-    return
+    ElMessage.warning("该录像段缺少起止时间，无法下载");
+    return;
   }
-  if (!(await ensureMediaPort())) return
-  const speed = override.speed || downloadSpeed.value
-  const nowKey = rowKeyOf(row)
-  downloadingKey.value = nowKey
+  const speed = override.speed || downloadSpeed.value;
+  const nowKey = rowKeyOf(row);
+  downloadingKey.value = nowKey;
   try {
     const ok = await downloads.start({
       serial: serial.value,
@@ -959,26 +984,26 @@ async function startDownload(row, override = {}) {
       duration: seconds,
       speed,
       // 区间下载不知道这一小截的确切大小，传 0 让后端按时长判完成
-      fileSize: override.seconds ? 0 : (row.fileSize || 0),
+      fileSize: override.seconds ? 0 : row.fileSize || 0,
       name: channelLabel.value
-    })
+    });
     if (ok) {
       ElMessage.success(
         `已提交后台下载（${fmtDuration(seconds)}），可在右上角「下载任务」查看进度`
-      )
+      );
     }
   } finally {
-    downloadingKey.value = ''
+    downloadingKey.value = "";
   }
 }
 
 /** 正在发起下载的行（防重复点击 / 按钮 loading）。 */
-const downloadingKey = ref('')
+const downloadingKey = ref("");
 
 /** 下载当前回放段（工具栏按钮）。复用 startDownload，两者下的是同一段。 */
 async function downloadCurrent() {
-  if (!current.value) return
-  await startDownload(current.value)
+  if (!current.value) return;
+  await startDownload(current.value);
 }
 
 /**
@@ -989,31 +1014,33 @@ async function downloadCurrent() {
  * 所以耗时只能按段长说，不能按倍速折算，否则用户会以为平台卡住。
  */
 function downloadHint(row) {
-  if (hasTaskOfRow(row)) return '该段已在后台下载，见右上角「下载任务」'
-  const sec = segmentLengthOf(row)
-  if (!sec) return '下载该段录像'
-  const real = fmtDuration(sec)
-  const speed = downloadSpeed.value
+  if (hasTaskOfRow(row)) return "该段已在后台下载，见右上角「下载任务」";
+  const sec = segmentLengthOf(row);
+  if (!sec) return "下载该段录像";
+  const real = fmtDuration(sec);
+  const speed = downloadSpeed.value;
   if (speed > 1) {
-    return `按 ${speed} 倍速请求下载 ${real} 的录像：设备普遍不执行该倍速，`
-      + `实际仍约需 ${real}；若设备支持则更快（画质可能只推关键帧）`
+    return (
+      `按 ${speed} 倍速请求下载 ${real} 的录像：设备普遍不执行该倍速，` +
+      `实际仍约需 ${real}；若设备支持则更快（画质可能只推关键帧）`
+    );
   }
-  return `下载 ${real} 的完整录像，约需 ${real}（后台运行，可继续浏览其它页面）`
+  return `下载 ${real} 的完整录像，约需 ${real}（后台运行，可继续浏览其它页面）`;
 }
 
 /** 该行是否正在发起下载（按钮 loading 用）。 */
 function isDownloadingRow(row) {
-  return !!downloadingKey.value && downloadingKey.value === rowKeyOf(row)
+  return !!downloadingKey.value && downloadingKey.value === rowKeyOf(row);
 }
 
 /** 该行是否已有后台任务（按钮禁用/改文案用）。 */
 function hasTaskOfRow(row) {
-  const key = rowKeyOf(row)
-  return downloads.tasks.some((t) => {
+  const key = rowKeyOf(row);
+  return downloads.tasks.some(t => {
     // 后端任务的 startAt/endAt 用 ISO，与表格的 startTime/endTime 一致
-    const range = `${t.startAt || ''}|${t.endAt || ''}`
-    return range === key && (!t.finished || t.ok)
-  })
+    const range = `${t.startAt || ""}|${t.endAt || ""}`;
+    return range === key && (!t.finished || t.ok);
+  });
 }
 
 /**
@@ -1022,7 +1049,7 @@ function hasTaskOfRow(row) {
  * 设备回 200 却不执行。
  */
 async function control(command, extra = {}) {
-  if (!current.value) return false
+  if (!current.value) return false;
   try {
     await playbackApi.control({
       streamid: playbackKey.value,
@@ -1030,72 +1057,71 @@ async function control(command, extra = {}) {
       code: code.value,
       command,
       ...extra
-    })
-    if (command === 'pause') ElMessage.success('已暂停')
-    else if (command === 'play') ElMessage.success('已继续')
-    return true
+    });
+    if (command === "pause") ElMessage.success("已暂停");
+    else if (command === "play") ElMessage.success("已继续");
+    return true;
   } catch (e) {
-    ElMessage.error(e.message || '控制失败')
-    return false
+    ElMessage.error(e.message || "控制失败");
+    return false;
   }
 }
 
 /**
  * 继续播放：优先发 SIP PLAY npt=now-（毫秒级），失败才重新协商 —— 停会话 + INVITE 要 2~3 秒黑屏。
  * 暂停期间设备停推 RTP，ZLM 对空 RTP 会话有硬超时（实测十几秒到 100 秒）会注销媒体源，
- * 那时 INFO 发成功但没画面，由看门狗（12 秒无关键帧 / 20 秒无字节）触发 stall.handleStall。
  */
 async function resumePlayback() {
-  const row = current.value
-  if (!row) return
+  const request = playSeq;
+  if (!current.value) return;
   try {
     await playbackApi.control({
       serial: serial.value,
       code: code.value,
-      command: 'play'   // 不带 range → 后端发 PLAY npt=now-（从当前位置续推）
-    })
+      command: "play" // 不带 range → 后端发 PLAY npt=now-（从当前位置续推）
+    });
   } catch (e) {
-    ElMessage.warning(e.message || '续播指令失败，正在重新拉流…')
-    await restartAt(Math.floor(player.position.value || 0))
+    if (request !== playSeq) return;
+    ElMessage.warning(e.message || "续播指令失败，正在重新拉流…");
+    await restartAt(Math.floor(playPosition.value || 0));
   }
 }
 
 /* ==================== 进度显示 ==================== */
-/*
- * 进度条与播放控制全部由 LivePlayer 官方控制栏提供。国标回放是「伪点播」：
- * ZLM 的 .live.flv 不带 duration，整段起止只有业务侧知道（录像检索应答），
- * 由 useLivePlayer 的 vod 层喂给 video.js 的 customDuration。
- */
 
 /** 录像段总时长（秒）。 */
-const segmentSeconds = ref(0)
+const segmentSeconds = ref(0);
 /** 本段起始偏移（秒）：从段中间起播时，媒体时间轴 0 点对应的段内位置。 */
-const positionOffset = ref(0)
+const positionOffset = ref(0);
 /** 播放位置（相对录像段起点的秒数）。 */
 const playPosition = computed(() =>
-  Math.min(segmentSeconds.value, positionOffset.value + (player.position.value || 0))
-)
+  Math.min(
+    segmentSeconds.value,
+    positionOffset.value + (player.value?.position || 0)
+  )
+);
 /** 回放倍速（国标 Scale）。 */
-const playRate = ref(1)
+const playRate = ref(1);
 
 /**
  * 播放头在当天时间轴上的位置（时间轴兼作进度条）。
  * 换算：段起始绝对时刻 + 段内偏移 + 媒体已播时间，再除以一天。
  */
 const playhead = computed(() => {
-  const row = current.value
-  const base = dayStartMs.value
-  if (!row || base === null) return null
-  const segStart = parseWall(row.startTime)
-  if (!Number.isFinite(segStart)) return null
-  const at = segStart + (positionOffset.value + (player.position.value || 0)) * 1000
-  const percent = ((at - base) / DAY_MS) * 100
-  if (!Number.isFinite(percent)) return null
+  const row = current.value;
+  const base = dayStartMs.value;
+  if (!row || base === null) return null;
+  const segStart = parseWall(row.startTime);
+  if (!Number.isFinite(segStart)) return null;
+  const at =
+    segStart + (positionOffset.value + (player.value?.position || 0)) * 1000;
+  const percent = ((at - base) / DAY_MS) * 100;
+  if (!Number.isFinite(percent)) return null;
   return {
     percent: Math.min(100, Math.max(0, percent)),
     clock: fmtClock(at)
-  }
-})
+  };
+});
 
 /**
  * 倍速切换，与 WVP 完全一致：**只发国标 {@code INFO + Scale}，本地永远 1 倍速**。
@@ -1115,13 +1141,13 @@ const playhead = computed(() => {
  * （每 2 秒一次 SEEK，设备每次都要重新找关键帧，缓冲永远填不满），已删除。
  */
 async function onRateChange(rate) {
-  playRate.value = rate
-  if (!current.value) return
-  const ok = await control('scale', { scale: rate })
+  playRate.value = rate;
+  if (!current.value) return;
+  const ok = await control("scale", { scale: rate });
   if (!ok) {
     // 指令没发出去（会话已关等）：回 1 倍速，别让下拉停在假状态
-    playRate.value = 1
-    return
+    playRate.value = 1;
+    return;
   }
 }
 
@@ -1129,105 +1155,104 @@ async function onRateChange(rate) {
  * 回放会话键，必须带 _playback 后缀。用裸的「设备/通道」会命中直播会话
  * （云端录像保活让通道长期有直播流），播出来是实时画面。
  */
-const playbackKey = computed(() => `${serial.value}/${code.value}_playback`)
-
-
-
+const playbackKey = computed(() => `${serial.value}/${code.value}_playback`);
 
 /** 当前画面对应的墙钟时间。界面不展示（控制栏已显示段内秒数），留给截图加水印等场景。 */
 const wallClock = computed(() => {
-  if (!current.value?.startTime) return '—'
-  const base = new Date(String(current.value.startTime).replace(' ', 'T')).getTime()
-  if (!Number.isFinite(base)) return '—'
-  const t = new Date(base + playPosition.value * 1000)
-  const p = (n) => String(n).padStart(2, '0')
-  return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())} `
-    + `${p(t.getHours())}:${p(t.getMinutes())}:${p(t.getSeconds())}`
-})
+  if (!current.value?.startTime) return "—";
+  const base = new Date(
+    String(current.value.startTime).replace(" ", "T")
+  ).getTime();
+  if (!Number.isFinite(base)) return "—";
+  const t = new Date(base + playPosition.value * 1000);
+  const p = n => String(n).padStart(2, "0");
+  return (
+    `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())} ` +
+    `${p(t.getHours())}:${p(t.getMinutes())}:${p(t.getSeconds())}`
+  );
+});
 
 /** 计算录像段时长（秒）。 */
 function segmentLengthOf(row) {
-  if (!row?.startTime || !row?.endTime) return 0
-  const a = new Date(String(row.startTime).replace(' ', 'T')).getTime()
-  const b = new Date(String(row.endTime).replace(' ', 'T')).getTime()
-  const diff = Math.floor((b - a) / 1000)
-  return Number.isFinite(diff) && diff > 0 ? diff : 0
+  if (!row?.startTime || !row?.endTime) return 0;
+  const a = new Date(String(row.startTime).replace(" ", "T")).getTime();
+  const b = new Date(String(row.endTime).replace(" ", "T")).getTime();
+  const diff = Math.floor((b - a) / 1000);
+  return Number.isFinite(diff) && diff > 0 ? diff : 0;
 }
 
 /**
- * 释放当前回放会话，只在离开页面时调用（界面上没有「停止回放」按钮）。
+ * 切换通道或离开页面时释放原通道的回放会话。
  * 不停的话设备会继续推流，平台会话要等 45 秒空闲巡检才回收，白占上行带宽。
  * 下载中不停流：下载与回放共用同一会话键，停掉等于掐掉正在录的源（服务端也有同样保护）。
  */
 function releasePlayback() {
-  player.stop()
-  const had = !!current.value
-  current.value = null
-  segmentSeconds.value = 0
-  positionOffset.value = 0
-  if (had && !downloads.runningCount) {
-    playbackApi.stop({ serial: serial.value, code: code.value }).catch(() => {})
+  ++playSeq;
+  ++seekRestartSeq;
+  stall.reset();
+  clearTimeout(seekTimer);
+  pendingSeek = null;
+  clearSeeking();
+  player.value?.stop();
+  const source = activeSource;
+  activeSource = null;
+  current.value = null;
+  segmentSeconds.value = 0;
+  positionOffset.value = 0;
+  if (source && !downloads.runningCount) {
+    playbackApi.stop(source).catch(() => {});
   }
 }
 
 function shortName(path) {
-  if (!path) return '—'
-  const parts = path.split('/')
-  return parts[parts.length - 1]
+  if (!path) return "—";
+  const parts = path.split("/");
+  return parts[parts.length - 1];
 }
 
 /** 秒 → 「1 小时 20 分」这种可读时长（下载提示用）。 */
 function fmtDuration(sec) {
-  const s = Math.max(0, Math.round(Number(sec) || 0))
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  const r = s % 60
-  if (h > 0) return m > 0 ? `${h} 时 ${m} 分` : `${h} 时`
-  if (m > 0) return `${m} 分 ${r} 秒`
-  return `${r} 秒`
+  const s = Math.max(0, Math.round(Number(sec) || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  if (h > 0) return m > 0 ? `${h} 时 ${m} 分` : `${h} 时`;
+  if (m > 0) return `${m} 分 ${r} 秒`;
+  return `${r} 秒`;
 }
 
 function formatSize(bytes) {
-  if (!bytes) return '—'
-  const units = ['B', 'KB', 'MB', 'GB']
-  let v = Number(bytes)
-  let i = 0
+  if (!bytes) return "—";
+  const units = ["B", "KB", "MB", "GB"];
+  let v = Number(bytes);
+  let i = 0;
   while (v >= 1024 && i < units.length - 1) {
-    v /= 1024
-    i++
+    v /= 1024;
+    i++;
   }
-  return `${v.toFixed(i ? 1 : 0)} ${units[i]}`
-}
-
-function sleep(ms) {
-  return new Promise((r) => setTimeout(r, ms))
+  return `${v.toFixed(i ? 1 : 0)} ${units[i]}`;
 }
 
 onMounted(async () => {
   // 未播放时游标显示当前时刻，靠这个定时器推进。30 秒足够：1 分钟 = 1px，更密看不出差别
-  nowTimer = setInterval(() => { nowTick.value = Date.now() }, 30_000)
-  await loadChannels()
+  nowTimer = setInterval(() => {
+    nowTick.value = Date.now();
+  }, 30_000);
+  await loadChannels();
   // 从通道列表点「设备录像」跳进来时预填设备/通道
-  const serial = String(route.query.serial || '').trim()
-  const code = String(route.query.code || '').trim()
+  const serial = String(route.query.serial || "").trim();
+  const code = String(route.query.code || "").trim();
   if (serial && code) {
-    query.channelKey = `${serial}/${code}`
+    query.channelKey = `${serial}/${code}`;
     // 预填走 query 参数不经过 onChannelChange，这里必须自己检索一次
-    search()
+    search();
   }
-})
+});
 onUnmounted(() => {
-  if (nowTimer) clearInterval(nowTimer)
-  nowTimer = null
-  // 清掉定位防抖，否则组件销毁后仍会对已失效会话发请求
-  if (seekTimer) {
-    clearTimeout(seekTimer)
-    seekTimer = null
-  }
-  pendingSeek = null
-  clearSeeking()
-  releasePlayback()
-})
+  if (nowTimer) clearInterval(nowTimer);
+  nowTimer = null;
+  releasePlayback();
+});
 </script>
 
 <style scoped>
@@ -1356,7 +1381,9 @@ onUnmounted(() => {
   color: var(--ink-700);
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 0.12s, border-color 0.12s;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s;
 }
 
 .cms-btn:hover:not(:disabled) {
@@ -1620,5 +1647,6 @@ onUnmounted(() => {
 
 .empty-cell {
   padding: 24px 0;
-  color: var(--text-tertiary); }
+  color: var(--text-tertiary);
+}
 </style>

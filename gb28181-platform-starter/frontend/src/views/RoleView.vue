@@ -1,44 +1,70 @@
 <template>
   <div class="page is-fill">
     <el-card shadow="never">
-    <!-- 工具条：操作按钮靠右，与其它页保持一致 -->
-    <div class="filter-bar">
-      <KeywordFilter v-model="keyword" placeholder="搜索角色名称 / 编码 / 说明" />
-      <div class="filter-actions">
-        <el-button size="small" :loading="loading" @click="loadAll">
-          <el-icon><Refresh /></el-icon> 刷新
-        </el-button>
-        <el-button
-          size="small"
-          type="primary"
-          :disabled="!canWrite"
-          @click="openEdit(null)"
-        >
-          <el-icon><Plus /></el-icon> 新增角色
-        </el-button>
+      <!-- 工具条：操作按钮靠右，与其它页保持一致 -->
+      <div class="filter-bar">
+        <KeywordFilter
+          v-model="keyword"
+          placeholder="搜索角色名称 / 编码 / 说明"
+        />
+        <div class="filter-actions">
+          <el-button size="small" :loading="loading" @click="loadAll">
+            <el-icon><Refresh /></el-icon> 刷新
+          </el-button>
+          <el-button
+            size="small"
+            type="primary"
+            :disabled="!canWrite"
+            @click="openEdit(null)"
+          >
+            <el-icon><Plus /></el-icon> 新增角色
+          </el-button>
+        </div>
       </div>
-    </div>
 
-      <el-table v-loading="loading" :data="filteredRoles" stripe table-layout="fixed">
+      <el-table
+        v-loading="loading"
+        :data="filteredRoles"
+        stripe
+        table-layout="fixed"
+      >
         <el-table-column label="角色" min-width="170">
           <template #default="{ row }">
             <div class="role-cell">
               <span class="role-name">{{ row.name }}</span>
-              <el-tag v-if="row.superRole" type="primary" size="small" effect="light">超级</el-tag>
-              <el-tag v-else-if="row.builtin" type="info" size="small" effect="plain">内置</el-tag>
+              <el-tag
+                v-if="row.superRole"
+                type="primary"
+                size="small"
+                effect="light"
+                >超级</el-tag
+              >
+              <el-tag
+                v-else-if="row.builtin"
+                type="info"
+                size="small"
+                effect="plain"
+                >内置</el-tag
+              >
               <span class="role-code mono">{{ row.code }}</span>
             </div>
           </template>
         </el-table-column>
         <el-table-column label="说明" min-width="200">
           <template #default="{ row }">
-            <span class="text-muted">{{ row.description || '—' }}</span>
+            <span class="text-muted">{{ row.description || "—" }}</span>
           </template>
         </el-table-column>
         <el-table-column label="权限" width="120" align="center">
           <template #default="{ row }">
-            <el-tag size="small" effect="plain" :type="row.superRole ? 'primary' : 'info'">
-              {{ row.superRole ? '全部' : `${row.permissions?.length || 0} 项` }}
+            <el-tag
+              size="small"
+              effect="plain"
+              :type="row.superRole ? 'primary' : 'info'"
+            >
+              {{
+                row.superRole ? "全部" : `${row.permissions?.length || 0} 项`
+              }}
             </el-tag>
           </template>
         </el-table-column>
@@ -49,16 +75,28 @@
         </el-table-column>
         <el-table-column label="状态" width="90" align="center">
           <template #default="{ row }">
-            <el-tag :type="row.enable ? 'success' : 'info'" size="small" effect="light">
-              {{ row.enable ? '启用' : '停用' }}
+            <el-tag
+              :type="row.enable ? 'success' : 'info'"
+              size="small"
+              effect="light"
+            >
+              {{ row.enable ? "启用" : "停用" }}
             </el-tag>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="150" align="center" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
-              <el-tooltip :content="row.superRole ? '超级角色拥有全部权限，不可编辑' : '编辑权限'">
-                <el-button :disabled="!canWrite || row.superRole" aria-label="编辑权限" @click="openEdit(row)">
+              <el-tooltip
+                :content="
+                  row.superRole ? '超级角色拥有全部权限，不可编辑' : '编辑权限'
+                "
+              >
+                <el-button
+                  :disabled="!canWrite || row.superRole"
+                  aria-label="编辑权限"
+                  @click="openEdit(row)"
+                >
                   <el-icon aria-hidden="true"><Edit /></el-icon>
                 </el-button>
               </el-tooltip>
@@ -113,7 +151,10 @@
           <el-input v-model="form.name" placeholder="如 巡检员" />
         </el-form-item>
         <el-form-item label="说明">
-          <el-input v-model="form.description" placeholder="这个角色是干什么的" />
+          <el-input
+            v-model="form.description"
+            placeholder="这个角色是干什么的"
+          />
         </el-form-item>
         <el-form-item label="权限" class="perm-form-item">
           <!-- 工具条：展开/折叠 · 全选/全不选 · 父子联动（对齐若依的权限分配交互） -->
@@ -121,8 +162,13 @@
             <el-checkbox v-model="expandAll">展开/折叠</el-checkbox>
             <el-checkbox v-model="checkAll">全选/全不选</el-checkbox>
             <el-checkbox v-model="linkage">父子联动</el-checkbox>
-            <span class="perm-count">已选 {{ form.permissions.length }} / {{ allPermCodes.length }}</span>
-            <el-button size="small" text @click="selectReadonly">仅只读</el-button>
+            <span class="perm-count"
+              >已选 {{ form.permissions.length }} /
+              {{ allPermCodes.length }}</span
+            >
+            <el-button size="small" text @click="selectReadonly"
+              >仅只读</el-button
+            >
           </div>
 
           <!-- 树形表格：左侧菜单名称（目录 → 菜单），右侧该菜单下的按钮权限 -->
@@ -139,7 +185,7 @@
                     <el-checkbox
                       :model-value="isAllChecked(g.codes)"
                       :indeterminate="isPartialChecked(g.codes)"
-                      @change="(v) => setCodes(g.codes, v)"
+                      @change="v => setCodes(g.codes, v)"
                     />
                     <button
                       type="button"
@@ -147,7 +193,10 @@
                       :aria-label="isExpanded(g.key) ? '收起' : '展开'"
                       @click="toggleExpand(g.key)"
                     >
-                      <el-icon><CaretBottom v-if="isExpanded(g.key)" /><CaretRight v-else /></el-icon>
+                      <el-icon
+                        ><CaretBottom v-if="isExpanded(g.key)" /><CaretRight
+                          v-else
+                      /></el-icon>
                     </button>
                     <span class="perm-name">{{ g.name }}</span>
                   </label>
@@ -156,12 +205,16 @@
 
                 <!-- 菜单行 + 按钮组 -->
                 <template v-if="isExpanded(g.key)">
-                  <div v-for="m in g.modules" :key="m.key" class="perm-row is-module">
+                  <div
+                    v-for="m in g.modules"
+                    :key="m.key"
+                    class="perm-row is-module"
+                  >
                     <label class="col-menu">
                       <el-checkbox
                         :model-value="isAllChecked(m.codes)"
                         :indeterminate="isPartialChecked(m.codes)"
-                        @change="(v) => setCodes(m.codes, v)"
+                        @change="v => setCodes(m.codes, v)"
                       />
                       <span class="perm-name">{{ m.name }}</span>
                     </label>
@@ -169,14 +222,18 @@
                       <el-checkbox
                         v-for="b in m.buttons"
                         :key="b.code"
-                        :model-value="form.permissions.includes(b.code) || isInherited(b)"
+                        :model-value="
+                          form.permissions.includes(b.code) || isInherited(b)
+                        "
                         :disabled="isInherited(b)"
                         :title="b.description"
                         class="perm-btn"
-                        @change="(v) => toggleCode(b, v)"
+                        @change="v => toggleCode(b, v)"
                       >
                         {{ b.name }}
-                        <span v-if="isInherited(b)" class="perm-inherited">含在上项</span>
+                        <span v-if="isInherited(b)" class="perm-inherited"
+                          >含在上项</span
+                        >
                       </el-checkbox>
                     </div>
                   </div>
@@ -188,81 +245,85 @@
       </el-form>
       <template #footer>
         <el-button @click="editDialog = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+        <el-button type="primary" :loading="saving" @click="save"
+          >保存</el-button
+        >
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
-import { confirmAction } from '@biz/utils/confirm'
-import { roleApi } from '@biz/api'
-import { useAuthStore } from '@biz/stores/auth'
-import KeywordFilter from '@biz/components/KeywordFilter.vue'
+import { computed, onMounted, reactive, ref, watch } from "vue";
+import { ElMessage } from "element-plus";
+import { confirmAction } from "@biz/utils/confirm";
+import { roleApi } from "@biz/api";
+import { useAuthStore } from "@biz/stores/auth";
+import KeywordFilter from "@biz/components/KeywordFilter.vue";
 
-const auth = useAuthStore()
+const auth = useAuthStore();
 
-const roles = ref([])
-const catalog = ref([])
-const loading = ref(false)
-const saving = ref(false)
-const editDialog = ref(false)
+const roles = ref([]);
+const catalog = ref([]);
+const loading = ref(false);
+const saving = ref(false);
+const editDialog = ref(false);
 
 const form = reactive({
   created: true,
-  code: '',
-  name: '',
-  description: '',
+  code: "",
+  name: "",
+  description: "",
   permissions: []
-})
+});
 
-const canWrite = computed(() => auth.can('role:write'))
+const canWrite = computed(() => auth.can("role:write"));
 
 /** 聚合搜索关键词（名称 / 编码 / 说明）。 */
-const keyword = ref('')
+const keyword = ref("");
 
 const filteredRoles = computed(() => {
-  const q = keyword.value.trim().toLowerCase()
-  if (!q) return roles.value
-  return roles.value.filter((r) =>
-    [r.name, r.code, r.description].filter(Boolean).some((v) => String(v).toLowerCase().includes(q))
-  )
-})
+  const q = keyword.value.trim().toLowerCase();
+  if (!q) return roles.value;
+  return roles.value.filter(r =>
+    [r.name, r.code, r.description]
+      .filter(Boolean)
+      .some(v => String(v).toLowerCase().includes(q))
+  );
+});
 
 /** 目录里的全部权限点编码，用于「全选」与计数。 */
 const allPermCodes = computed(() =>
-  catalog.value.flatMap((g) => g.permissions.map((p) => p.code))
-)
+  catalog.value.flatMap(g => g.permissions.map(p => p.code))
+);
 
 /** 上级编码 → 它包含的下级编码（由后端 PermissionVo.parent 反推）。 */
 const childrenMap = computed(() => {
-  const map = {}
+  const map = {};
   for (const g of catalog.value) {
     for (const p of g.permissions) {
-      if (!p.parent) continue
-      ;(map[p.parent] ||= []).push(p.code)
+      if (!p.parent) continue;
+      (map[p.parent] ||= []).push(p.code);
     }
   }
-  return map
-})
+  return map;
+});
 
 /** 下级编码 → 上级编码。 */
 const parentMap = computed(() => {
-  const map = {}
+  const map = {};
   for (const g of catalog.value) {
     for (const p of g.permissions) {
-      if (p.parent) map[p.code] = p.parent
+      if (p.parent) map[p.code] = p.parent;
     }
   }
-  return map
-})
+  return map;
+});
 
 /** 父子联动默认开：勾目录即勾全部下级，符合多数人的预期。 */
-const linkage = ref(true)
+const linkage = ref(true);
 /** 已展开的目录 key 集合。 */
-const expanded = ref(new Set())
+const expanded = ref(new Set());
 
 /**
  * 权限树：group（目录）→ module（菜单）→ buttons。
@@ -271,123 +332,129 @@ const expanded = ref(new Set())
  * 这里按 module 聚一次，得到角色页要的三级结构。
  */
 const permTree = computed(() => {
-  const out = []
+  const out = [];
   for (const g of catalog.value) {
-    const node = { key: g.group, name: g.group, modules: [], codes: [] }
-    const byModule = new Map()
+    const node = { key: g.group, name: g.group, modules: [], codes: [] };
+    const byModule = new Map();
     for (const p of g.permissions) {
-      const mk = p.module || '其他'
-      let m = byModule.get(mk)
+      const mk = p.module || "其他";
+      let m = byModule.get(mk);
       if (!m) {
-        m = { key: `${g.group}/${mk}`, name: mk, buttons: [], codes: [] }
-        byModule.set(mk, m)
-        node.modules.push(m)
+        m = { key: `${g.group}/${mk}`, name: mk, buttons: [], codes: [] };
+        byModule.set(mk, m);
+        node.modules.push(m);
       }
-      m.buttons.push(p)
-      m.codes.push(p.code)
-      node.codes.push(p.code)
+      m.buttons.push(p);
+      m.codes.push(p.code);
+      node.codes.push(p.code);
     }
-    out.push(node)
+    out.push(node);
   }
-  return out
-})
+  return out;
+});
 
-watch(permTree, (tree) => {
-  expanded.value = new Set(tree.map((g) => g.key))
-})
+watch(permTree, tree => {
+  expanded.value = new Set(tree.map(g => g.key));
+});
 
 /**
  * 展开/折叠全部。用 computed 而不是 ref + watch：
  * 用户手动收起一个目录后，总开关要自动回弹，否则会显示「已全部展开」而实际有折叠项。
  */
 const expandAll = computed({
-  get: () => permTree.value.length > 0 && permTree.value.every((g) => expanded.value.has(g.key)),
-  set: (v) => {
-    expanded.value = v ? new Set(permTree.value.map((g) => g.key)) : new Set()
+  get: () =>
+    permTree.value.length > 0 &&
+    permTree.value.every(g => expanded.value.has(g.key)),
+  set: v => {
+    expanded.value = v ? new Set(permTree.value.map(g => g.key)) : new Set();
   }
-})
+});
 
 /** 全选/全不选。同样用 computed：手动取消任意一项后总开关自动回弹。 */
 const checkAll = computed({
-  get: () => allPermCodes.value.length > 0 && allPermCodes.value.every((c) => isChecked(c)),
-  set: (v) => {
+  get: () =>
+    allPermCodes.value.length > 0 &&
+    allPermCodes.value.every(c => isChecked(c)),
+  set: v => {
     // 只勾叶子按钮，不带「完全控制」：否则每项都显示「含在上项」，看不出真实授权
-    form.permissions = v ? allPermCodes.value.filter((c) => !childrenMap.value[c]) : []
+    form.permissions = v
+      ? allPermCodes.value.filter(c => !childrenMap.value[c])
+      : [];
   }
-})
+});
 
 function isExpanded(key) {
-  return expanded.value.has(key)
+  return expanded.value.has(key);
 }
 
 function toggleExpand(key) {
-  const next = new Set(expanded.value)
-  if (next.has(key)) next.delete(key)
-  else next.add(key)
-  expanded.value = next
+  const next = new Set(expanded.value);
+  if (next.has(key)) next.delete(key);
+  else next.add(key);
+  expanded.value = next;
 }
 
 /** 某编码是否实际生效：自己勾了，或被上级「完全控制」包含。 */
 function isChecked(code) {
-  if (form.permissions.includes(code)) return true
-  const parent = parentMap.value[code]
-  return !!parent && form.permissions.includes(parent)
+  if (form.permissions.includes(code)) return true;
+  const parent = parentMap.value[code];
+  return !!parent && form.permissions.includes(parent);
 }
 
 function isAllChecked(codes) {
-  return codes.length > 0 && codes.every((c) => isChecked(c))
+  return codes.length > 0 && codes.every(c => isChecked(c));
 }
 
 function isPartialChecked(codes) {
-  return !isAllChecked(codes) && codes.some((c) => isChecked(c))
+  return !isAllChecked(codes) && codes.some(c => isChecked(c));
 }
 
 /** 被上级「完全控制」包含时置灰：取消它没有意义，取消上级即可。 */
 function isInherited(p) {
-  return !!p.parent && form.permissions.includes(p.parent)
+  return !!p.parent && form.permissions.includes(p.parent);
 }
 
 /** 批量设置一组编码（目录行 / 菜单行）。父子联动关闭时不动下级。 */
 function setCodes(codes, checked) {
-  const set = new Set(form.permissions)
+  const set = new Set(form.permissions);
   const list = linkage.value
-    ? codes.flatMap((c) => [c, ...(childrenMap.value[c] || [])])
-    : codes
+    ? codes.flatMap(c => [c, ...(childrenMap.value[c] || [])])
+    : codes;
   for (const c of list) {
-    if (checked) set.add(c)
-    else set.delete(c)
+    if (checked) set.add(c);
+    else set.delete(c);
   }
-  form.permissions = [...set]
+  form.permissions = [...set];
 }
 
 /** 单个按钮勾选。父子联动开启时勾上级会带上下级。 */
 function toggleCode(p, checked) {
-  const set = new Set(form.permissions)
-  if (checked) set.add(p.code)
-  else set.delete(p.code)
+  const set = new Set(form.permissions);
+  if (checked) set.add(p.code);
+  else set.delete(p.code);
   if (linkage.value && childrenMap.value[p.code]) {
     for (const c of childrenMap.value[p.code]) {
-      if (checked) set.add(c)
-      else set.delete(c)
+      if (checked) set.add(c);
+      else set.delete(c);
     }
   }
-  form.permissions = [...set]
+  form.permissions = [...set];
 }
 
 async function loadAll() {
-  loading.value = true
+  loading.value = true;
   try {
     // 两个接口都只读且轻量，并行拉取；目录是静态数据，失败时页面仍可用（只是没勾选框）
     const [roleData, permData] = await Promise.all([
       roleApi.list(),
       roleApi.permissions().catch(() => null)
-    ])
-    roles.value = roleData?.roleList || []
-    catalog.value = permData?.groupList || []
+    ]);
+    roles.value = roleData?.roleList || [];
+    catalog.value = permData?.groupList || [];
   } catch (e) {
-    ElMessage.error(e.message || '加载角色失败')
+    ElMessage.error(e.message || "加载角色失败");
   } finally {
-    loading.value = false
+    loading.value = false;
   }
 }
 
@@ -397,91 +464,94 @@ function openEdit(row) {
       created: false,
       code: row.code,
       name: row.name,
-      description: row.description || '',
+      description: row.description || "",
       // 不展开下級：「完全控制」的子项由 isChecked() 按 parent 推导显示，
       // 存盘时保留原始编码即可（后端 expand() 会展开）
       permissions: [...(row.permissions || [])]
-    })
+    });
   } else {
     Object.assign(form, {
       created: true,
-      code: '',
-      name: '',
-      description: '',
-      permissions: ['device:read', 'channel:read', 'play:live']
-    })
+      code: "",
+      name: "",
+      description: "",
+      permissions: ["device:read", "channel:read", "play:live"]
+    });
   }
   // 注意：不要在这里重置 checkAll —— 它是 computed，写它会触发 setter 把权限清空。
   // 勾选状态由 form.permissions 反推，切角色后自动正确。
-  editDialog.value = true
+  editDialog.value = true;
 }
 /** 一键只保留「只读」类权限：新增角色时最常用的一档。 */
 function selectReadonly() {
   form.permissions = allPermCodes.value.filter(
-    (c) => c.endsWith(':read') || c === 'play:live' || c === 'play:record'
-  )
+    c => c.endsWith(":read") || c === "play:live" || c === "play:record"
+  );
 }
 
 async function save() {
   if (!form.code) {
-    ElMessage.warning('请填写角色编码')
-    return
+    ElMessage.warning("请填写角色编码");
+    return;
   }
   if (!form.name) {
-    ElMessage.warning('请填写角色名称')
-    return
+    ElMessage.warning("请填写角色名称");
+    return;
   }
   if (!form.permissions.length) {
-    ElMessage.warning('至少要勾选一个权限点')
-    return
+    ElMessage.warning("至少要勾选一个权限点");
+    return;
   }
-  saving.value = true
+  saving.value = true;
   try {
     await roleApi.save({
       code: form.code,
       name: form.name,
       description: form.description,
-      permissions: form.permissions.join(',')
-    })
-    ElMessage.success('已保存')
-    editDialog.value = false
-    await loadAll()
+      permissions: form.permissions.join(",")
+    });
+    ElMessage.success("已保存");
+    editDialog.value = false;
+    await loadAll();
     // 自己的角色被改过时，权限清单已经变了 —— 立刻刷新一次，否则界面还按旧权限渲染
-    await auth.loadUser()
+    await auth.loadUser();
   } catch (e) {
-    ElMessage.error(e.message || '保存失败')
+    ElMessage.error(e.message || "保存失败");
   } finally {
-    saving.value = false
+    saving.value = false;
   }
 }
 
 async function toggleEnable(row) {
   try {
-    await roleApi.setEnable({ code: row.code, enable: !row.enable })
-    row.enable = !row.enable
-    ElMessage.success(row.enable ? '已启用' : '已停用')
-    await auth.loadUser()
+    await roleApi.setEnable({ code: row.code, enable: !row.enable });
+    row.enable = !row.enable;
+    ElMessage.success(row.enable ? "已启用" : "已停用");
+    await auth.loadUser();
   } catch (e) {
-    ElMessage.error(e.message || '操作失败')
+    ElMessage.error(e.message || "操作失败");
   }
 }
 
 async function removeOne(row) {
-  if (!(await confirmAction(
-    `确定删除角色「${row.name}」？删除后使用该角色的用户将立即失去对应权限。`,
-    '删除确认',
-    { confirmButtonText: '删除' }
-  ))) return
+  if (
+    !(await confirmAction(
+      `确定删除角色「${row.name}」？删除后使用该角色的用户将立即失去对应权限。`,
+      "删除确认",
+      { confirmButtonText: "删除" }
+    ))
+  )
+    return;
   try {
-    await roleApi.remove(row.code)
-    ElMessage.success('已删除')
-    await loadAll()
+    await roleApi.remove(row.code);
+    ElMessage.success("已删除");
+    await loadAll();
   } catch (e) {
-    ElMessage.error(e.message || '删除失败')
+    ElMessage.error(e.message || "删除失败");
   }
 }
 
-onMounted(loadAll)
+onMounted(loadAll);
 </script>
 
 <style scoped>

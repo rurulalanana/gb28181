@@ -79,12 +79,6 @@
       </style>
       <div class="loader"></div>
     </div>
-    <!--
-      大华/国标播放器基础库：UMD 形式挂 window.videojs，必须同步加载、不能 type="module"。
-      @liveqing/liveplayer-v3 组件内部直接引用该全局；组件本体由播放器引擎在首次使用时动态注入。
-      这两个文件来自 public/js/，会被 Vite 原样拷进产物根目录的 js/ 下。
-    -->
-    <script src="/js/liveplayer-lib.min.js"></script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

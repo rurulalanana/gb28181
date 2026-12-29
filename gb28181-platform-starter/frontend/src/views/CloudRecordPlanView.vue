@@ -5,7 +5,12 @@
         <el-button size="small" @click="goBack">
           <el-icon><ArrowLeft /></el-icon> 返回
         </el-button>
-        <el-button size="small" type="primary" :disabled="!canWrite" @click="openEdit(null)">
+        <el-button
+          size="small"
+          type="primary"
+          :disabled="!canWrite"
+          @click="openEdit(null)"
+        >
           <el-icon><Plus /></el-icon> 添加录像计划
         </el-button>
         <span class="filter-bar-spacer" />
@@ -17,7 +22,9 @@
           @keyup.enter="search"
           @clear="search"
         >
-          <template #prefix><el-icon><Search /></el-icon></template>
+          <template #prefix
+            ><el-icon><Search /></el-icon
+          ></template>
         </el-input>
         <el-button type="primary" @click="search">
           <el-icon><Search /></el-icon> 搜索
@@ -37,7 +44,7 @@
               :model-value="row.enable"
               size="small"
               :aria-label="`启用计划：${row.name}`"
-              @change="(v) => toggleEnable(row, v)"
+              @change="v => toggleEnable(row, v)"
             />
           </template>
         </el-table-column>
@@ -47,20 +54,34 @@
           </template>
         </el-table-column>
         <el-table-column prop="createdAt" label="创建时间" width="180" sortable>
-          <template #default="{ row }"><span class="mono">{{ row.createdAt }}</span></template>
+          <template #default="{ row }"
+            ><span class="mono">{{ row.createdAt }}</span></template
+          >
         </el-table-column>
         <el-table-column prop="updatedAt" label="更新时间" width="180" sortable>
-          <template #default="{ row }"><span class="mono">{{ row.updatedAt }}</span></template>
+          <template #default="{ row }"
+            ><span class="mono">{{ row.updatedAt }}</span></template
+          >
         </el-table-column>
         <el-table-column label="操作" width="230" align="center" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" :disabled="!canWrite" @click="openEdit(row)">
+            <el-button
+              link
+              type="primary"
+              :disabled="!canWrite"
+              @click="openEdit(row)"
+            >
               <el-icon><Edit /></el-icon> 编辑
             </el-button>
             <el-button link type="primary" @click="openChannels(row)">
               <el-icon><Link /></el-icon> 关联通道
             </el-button>
-            <el-button link type="danger" :disabled="!canWrite" @click="removePlan(row)">
+            <el-button
+              link
+              type="danger"
+              :disabled="!canWrite"
+              @click="removePlan(row)"
+            >
               <el-icon><Delete /></el-icon> 删除
             </el-button>
           </template>
@@ -86,7 +107,11 @@
     >
       <el-form :model="form" label-width="110px">
         <el-form-item label="名称" required>
-          <el-input v-model="form.name" placeholder="计划名称" style="max-width: 420px" />
+          <el-input
+            v-model="form.name"
+            placeholder="计划名称"
+            style="max-width: 420px"
+          />
         </el-form-item>
         <el-form-item label="状态">
           <el-checkbox v-model="form.enable">启用</el-checkbox>
@@ -98,9 +123,15 @@
                 配置云端录像开启时段（可按住鼠标拖动批量选择）
               </span>
               <div class="plan-editor-actions">
-                <el-button link type="primary" size="small" @click="resetPlan">重置</el-button>
-                <el-button link type="primary" size="small" @click="selectAll">全选</el-button>
-                <el-button link type="primary" size="small" @click="clearAll">清空</el-button>
+                <el-button link type="primary" size="small" @click="resetPlan"
+                  >重置</el-button
+                >
+                <el-button link type="primary" size="small" @click="selectAll"
+                  >全选</el-button
+                >
+                <el-button link type="primary" size="small" @click="clearAll"
+                  >清空</el-button
+                >
               </div>
             </div>
             <!--
@@ -116,7 +147,12 @@
             >
               <span class="plan-day-label">
                 {{ day.label }}
-                <el-tag v-if="day.key === todayIndex" size="small" type="success" effect="plain">
+                <el-tag
+                  v-if="day.key === todayIndex"
+                  size="small"
+                  type="success"
+                  effect="plain"
+                >
                   今天
                 </el-tag>
               </span>
@@ -126,7 +162,10 @@
                     v-for="h in HOURS"
                     :key="h"
                     class="plan-hour"
-                    :class="{ 'is-on': isOn(day.key, h), 'is-now': day.key === todayIndex && h === nowHour }"
+                    :class="{
+                      'is-on': isOn(day.key, h),
+                      'is-now': day.key === todayIndex && h === nowHour
+                    }"
                     :title="`${day.label} ${h}:00-${h + 1}:00`"
                     @mousedown.prevent="onHourMouseDown(day.key, h)"
                     @mouseenter="onHourEnter(day.key, h)"
@@ -137,8 +176,9 @@
                     v-for="h in TICKS"
                     :key="h"
                     class="plan-tick"
-                    :style="{ left: ((h / 24) * 100) + '%' }"
-                  >{{ h }}</span>
+                    :style="{ left: (h / 24) * 100 + '%' }"
+                    >{{ h }}</span
+                  >
                 </div>
               </div>
             </div>
@@ -147,11 +187,17 @@
       </el-form>
       <template #footer>
         <el-button @click="editDialog = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="doSave">确定</el-button>
+        <el-button type="primary" :loading="saving" @click="doSave"
+          >确定</el-button
+        >
       </template>
     </el-dialog>
 
-    <el-dialog v-model="chanDialog" :title="'录像计划关联通道(' + (chanTarget?.name || '') + ')'" width="900px">
+    <el-dialog
+      v-model="chanDialog"
+      :title="'录像计划关联通道(' + (chanTarget?.name || '') + ')'"
+      width="900px"
+    >
       <div class="filter-bar">
         <el-input
           v-model="chanQuery"
@@ -160,15 +206,23 @@
           style="width: 240px"
           @keyup.enter="loadChannels"
         >
-          <template #prefix><el-icon><Search /></el-icon></template>
+          <template #prefix
+            ><el-icon><Search /></el-icon
+          ></template>
         </el-input>
         <el-button type="primary" @click="loadChannels">
           <el-icon><Search /></el-icon> 搜索
         </el-button>
-        <el-button :disabled="!chanRows.length" @click="pickAllVisible">全选本页</el-button>
-        <el-button :disabled="!picked.size" @click="clearPicked">清空选择</el-button>
+        <el-button :disabled="!chanRows.length" @click="pickAllVisible"
+          >全选本页</el-button
+        >
+        <el-button :disabled="!picked.size" @click="clearPicked"
+          >清空选择</el-button
+        >
         <span class="filter-bar-spacer" />
-        <el-checkbox v-model="onlyRelated">只看已选({{ picked.size }})</el-checkbox>
+        <el-checkbox v-model="onlyRelated"
+          >只看已选({{ picked.size }})</el-checkbox
+        >
       </div>
       <!--
         批量勾选：点复选框、点行其它位置、按住鼠标从首行拖到末行，三种方式并存。
@@ -184,26 +238,45 @@
           :data="chanRows"
           stripe
           height="380"
-          row-key="channelId"
+          :row-key="row => row.deviceId + '/' + row.channelId"
           :row-class-name="chanRowClass"
           @cell-mouse-enter="onChanCellEnter"
         >
           <el-table-column label="选择" width="60" align="center">
             <template #default="{ row }">
-              <el-checkbox :model-value="isPicked(row)" @change="(v) => togglePick(row, v)" />
+              <el-checkbox
+                :model-value="isPicked(row)"
+                @change="v => togglePick(row, v)"
+              />
             </template>
           </el-table-column>
           <el-table-column prop="deviceId" label="设备国标编号" min-width="190">
-            <template #default="{ row }"><span class="mono">{{ row.deviceId }}</span></template>
+            <template #default="{ row }"
+              ><span class="mono">{{ row.deviceId }}</span></template
+            >
           </el-table-column>
-          <el-table-column prop="channelId" label="通道国标编号" min-width="190">
-            <template #default="{ row }"><span class="mono">{{ row.channelId }}</span></template>
+          <el-table-column
+            prop="channelId"
+            label="通道国标编号"
+            min-width="190"
+          >
+            <template #default="{ row }"
+              ><span class="mono">{{ row.channelId }}</span></template
+            >
           </el-table-column>
-          <el-table-column prop="name" label="通道名称" min-width="200" show-overflow-tooltip />
+          <el-table-column
+            prop="name"
+            label="通道名称"
+            min-width="200"
+            show-overflow-tooltip
+          />
           <el-table-column label="在线状态" width="100" align="center">
             <template #default="{ row }">
-              <span class="badge" :class="row.online ? 'is-online' : 'is-offline'">
-                {{ row.online ? '在线' : '离线' }}
+              <span
+                class="badge"
+                :class="row.online ? 'is-online' : 'is-offline'"
+              >
+                {{ row.online ? "在线" : "离线" }}
               </span>
             </template>
           </el-table-column>
@@ -212,96 +285,104 @@
       <div class="pick-hint">
         提示：可按住鼠标拖动连续勾选；点「全选本页」选中当前列表全部通道。
         <br />
-        <b>录制规则</b>：通道在「通道管理」里<b>手动开启</b>云端录像 → <b>全天录制</b>，
-        完全忽略本计划；<b>手动关闭</b> → 按本计划时段录制。
-        计划<b>不会改动</b>通道的「云端录像 / 按需直播」开关，那两个开关始终由你决定。
+        <b>录制规则</b>：通道在「通道管理」里<b>手动开启</b>云端录像 →
+        <b>全天录制</b>， 完全忽略本计划；<b>手动关闭</b> → 按本计划时段录制。
+        计划<b>不会改动</b>通道的「云端录像 /
+        按需直播」开关，那两个开关始终由你决定。
         多个计划包含同一通道时取<b>并集</b>，任一时段命中即录制。
       </div>
       <template #footer>
         <el-button @click="chanDialog = false">取消</el-button>
-        <el-button type="primary" :loading="chanSaving" :disabled="!canWrite" @click="saveChannels">确定</el-button>
+        <el-button
+          type="primary"
+          :loading="chanSaving"
+          :disabled="!canWrite"
+          @click="saveChannels"
+          >确定</el-button
+        >
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import { confirmAction } from '@biz/utils/confirm'
-import { cloudRecordApi } from '@biz/api'
-import { useAuthStore } from '@biz/stores/auth'
-import { usePagination } from '@biz/composables/usePagination'
-import { useFillTableRows } from '@biz/composables/useFillTableRows'
-import TablePager from '@biz/components/TablePager.vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
+import { useRouter } from "vue-router";
+import { ElMessage } from "element-plus";
+import { confirmAction } from "@biz/utils/confirm";
+import { cloudRecordApi } from "@biz/api";
+import { useAuthStore } from "@biz/stores/auth";
+import { usePagination } from "@biz/composables/usePagination";
+import { useFillTableRows } from "@biz/composables/useFillTableRows";
+import TablePager from "@biz/components/TablePager.vue";
 
-const router = useRouter()
-const auth = useAuthStore()
+const router = useRouter();
+const auth = useAuthStore();
 
 /** 录像计划属于「管理云端录像」，cloud:write。 */
-const canWrite = computed(() => auth.can('cloud:plan'))
+const canWrite = computed(() => auth.can("cloud:plan"));
 
-const rows = ref([])
-const loading = ref(false)
-const query = reactive({ q: '' })
+const rows = ref([]);
+const loading = ref(false);
+const query = reactive({ q: "" });
 
-const tableRef = ref(null)
-useFillTableRows(tableRef, () => rows.value.length)
+const tableRef = ref(null);
+useFillTableRows(tableRef, () => rows.value.length);
 
-const { pager, offset, reset, setTotal, onPageChange, onSizeChange } = usePagination({
-  pageSize: 10,
-  load: () => load()
-})
+const { pager, offset, reset, setTotal, onPageChange, onSizeChange } =
+  usePagination({
+    pageSize: 10,
+    load: () => load()
+  });
 
 const DAYS = [
-  { key: 0, label: '星期一' },
-  { key: 1, label: '星期二' },
-  { key: 2, label: '星期三' },
-  { key: 3, label: '星期四' },
-  { key: 4, label: '星期五' },
-  { key: 5, label: '星期六' },
-  { key: 6, label: '星期日' }
-]
+  { key: 0, label: "星期一" },
+  { key: 1, label: "星期二" },
+  { key: 2, label: "星期三" },
+  { key: 3, label: "星期四" },
+  { key: 4, label: "星期五" },
+  { key: 5, label: "星期六" },
+  { key: 6, label: "星期日" }
+];
 
 /**
  * 今天在 DAYS 里的下标（周一 = 0）与当前小时。界面必须标出来：7 行格子长得一样，
  * 实测今天是周五、计划配在周六，用户以为坏了 —— 实际是配错了行，而界面看不出哪行是今天。
  * getDay() 0=周日，故 (getDay()+6)%7。
  */
-const nowInfo = ref(currentNow())
-const todayIndex = computed(() => nowInfo.value.dayIndex)
-const nowHour = computed(() => nowInfo.value.hour)
+const nowInfo = ref(currentNow());
+const todayIndex = computed(() => nowInfo.value.dayIndex);
+const nowHour = computed(() => nowInfo.value.hour);
 
 function currentNow() {
-  const d = new Date()
-  return { dayIndex: (d.getDay() + 6) % 7, hour: d.getHours() }
+  const d = new Date();
+  return { dayIndex: (d.getDay() + 6) % 7, hour: d.getHours() };
 }
 
-const HOURS = Array.from({ length: 24 }, (_, i) => i)
+const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
-const TICKS = Array.from({ length: 13 }, (_, i) => i * 2)
+const TICKS = Array.from({ length: 13 }, (_, i) => i * 2);
 
 /**
  * 计划时段：内部用「天索引 → Set<小时>」，存库时转 LiveGBS 的 [[{s1,e1}], ...]（周一~周日）。
  */
-const planHours = reactive([])
+const planHours = reactive([]);
 
 function resetPlanState() {
-  planHours.length = 0
-  for (let i = 0; i < 7; i++) planHours.push(new Set())
+  planHours.length = 0;
+  for (let i = 0; i < 7; i++) planHours.push(new Set());
 }
 
 function isOn(dayKey, hour) {
-  const s = planHours[dayKey]
-  return !!s && s.has(hour)
+  const s = planHours[dayKey];
+  return !!s && s.has(hour);
 }
 
 function toggleHour(dayKey, hour) {
-  if (!planHours[dayKey]) planHours[dayKey] = new Set()
-  const s = planHours[dayKey]
-  if (s.has(hour)) s.delete(hour)
-  else s.add(hour)
+  if (!planHours[dayKey]) planHours[dayKey] = new Set();
+  const s = planHours[dayKey];
+  if (s.has(hour)) s.delete(hour);
+  else s.add(hour);
 }
 
 /**
@@ -313,113 +394,119 @@ const gridDrag = reactive({
   anchorDay: -1,
   anchorHour: -1,
   value: true
-})
+});
 
 function onHourMouseDown(dayKey, hour) {
   // 起点状态取反：未选 → 这一段全选；已选 → 这一段全取消
-  gridDrag.value = !isOn(dayKey, hour)
-  gridDrag.anchorDay = dayKey
-  gridDrag.anchorHour = hour
-  gridDrag.active = true
-  setHour(dayKey, hour, gridDrag.value)
+  gridDrag.value = !isOn(dayKey, hour);
+  gridDrag.anchorDay = dayKey;
+  gridDrag.anchorHour = hour;
+  gridDrag.active = true;
+  setHour(dayKey, hour, gridDrag.value);
 }
 
 function onHourEnter(dayKey, hour) {
-  if (!gridDrag.active) return
-  applyGridRect(dayKey, hour)
+  if (!gridDrag.active) return;
+  applyGridRect(dayKey, hour);
 }
 
 function applyGridRect(dayKey, hour) {
-  const d0 = Math.min(gridDrag.anchorDay, dayKey)
-  const d1 = Math.max(gridDrag.anchorDay, dayKey)
-  const h0 = Math.min(gridDrag.anchorHour, hour)
-  const h1 = Math.max(gridDrag.anchorHour, hour)
+  const d0 = Math.min(gridDrag.anchorDay, dayKey);
+  const d1 = Math.max(gridDrag.anchorDay, dayKey);
+  const h0 = Math.min(gridDrag.anchorHour, hour);
+  const h1 = Math.max(gridDrag.anchorHour, hour);
   for (let d = d0; d <= d1; d++) {
     for (let h = h0; h <= h1; h++) {
-      setHour(d, h, gridDrag.value)
+      setHour(d, h, gridDrag.value);
     }
   }
 }
 
 /** 幂等写值（避免重复 new Set / 反复触发响应式）。 */
 function setHour(dayKey, hour, on) {
-  if (!planHours[dayKey]) planHours[dayKey] = new Set()
-  const s = planHours[dayKey]
-  const had = s.has(hour)
-  if (on === had) return
-  if (on) s.add(hour)
-  else s.delete(hour)
+  if (!planHours[dayKey]) planHours[dayKey] = new Set();
+  const s = planHours[dayKey];
+  const had = s.has(hour);
+  if (on === had) return;
+  if (on) s.add(hour);
+  else s.delete(hour);
 }
 
 /** 只能挂最外层 .plan-editor：行间有 margin、行下还有刻度条，挂行上会 mouseleave 中断（实测只能选中起点那一格） */
 function endGridDrag() {
-  gridDrag.active = false
-  gridDrag.anchorDay = -1
-  gridDrag.anchorHour = -1
+  gridDrag.active = false;
+  gridDrag.anchorDay = -1;
+  gridDrag.anchorHour = -1;
 }
 
 function selectAll() {
   for (let i = 0; i < 7; i++) {
-    if (!planHours[i]) planHours[i] = new Set()
-    for (let h = 0; h < 24; h++) planHours[i].add(h)
+    if (!planHours[i]) planHours[i] = new Set();
+    for (let h = 0; h < 24; h++) planHours[i].add(h);
   }
 }
 
 function clearAll() {
-  for (let i = 0; i < 7; i++) planHours[i] = new Set()
+  for (let i = 0; i < 7; i++) planHours[i] = new Set();
 }
 
 /** 内部结构 → LiveGBS 的 JSON 字符串（连续小时合并成一段）。 */
 function toPlanJson() {
-  const days = []
+  const days = [];
   for (let i = 0; i < 7; i++) {
-    const hours = [...(planHours[i] || [])].sort((a, b) => a - b)
-    const segs = []
-    let start = null
-    let prev = null
+    const hours = [...(planHours[i] || [])].sort((a, b) => a - b);
+    const segs = [];
+    let start = null;
+    let prev = null;
     for (const h of hours) {
       if (start === null) {
-        start = h
+        start = h;
       } else if (h !== prev + 1) {
-        segs.push({ ['s' + (i + 1)]: fmtHour(start), ['e' + (i + 1)]: fmtHour(prev + 1) })
-        start = h
+        segs.push({
+          ["s" + (i + 1)]: fmtHour(start),
+          ["e" + (i + 1)]: fmtHour(prev + 1)
+        });
+        start = h;
       }
-      prev = h
+      prev = h;
     }
     if (start !== null) {
-      segs.push({ ['s' + (i + 1)]: fmtHour(start), ['e' + (i + 1)]: fmtHour(prev + 1) })
+      segs.push({
+        ["s" + (i + 1)]: fmtHour(start),
+        ["e" + (i + 1)]: fmtHour(prev + 1)
+      });
     }
-    days.push(segs)
+    days.push(segs);
   }
-  return JSON.stringify(days)
+  return JSON.stringify(days);
 }
 
 /** 小时数 → "HH:MM"（24 点写作 24:00）。 */
 function fmtHour(h) {
-  const hh = String(h).padStart(2, '0')
-  return hh + ':00'
+  const hh = String(h).padStart(2, "0");
+  return hh + ":00";
 }
 
 /** LiveGBS 的 JSON 字符串 → 内部结构。 */
 function fromPlanJson(json) {
-  resetPlanState()
-  let days = []
+  resetPlanState();
+  let days = [];
   try {
-    days = JSON.parse(json || '[]')
+    days = JSON.parse(json || "[]");
   } catch (e) {
-    return
+    return;
   }
   for (let i = 0; i < 7; i++) {
-    const segs = Array.isArray(days[i]) ? days[i] : []
+    const segs = Array.isArray(days[i]) ? days[i] : [];
     for (const seg of segs) {
-      const sKey = 's' + (i + 1)
-      const eKey = 'e' + (i + 1)
-      const s = parseHour(seg[sKey])
-      const e = parseHour(seg[eKey])
-      if (s === null || e === null) continue
+      const sKey = "s" + (i + 1);
+      const eKey = "e" + (i + 1);
+      const s = parseHour(seg[sKey]);
+      const e = parseHour(seg[eKey]);
+      if (s === null || e === null) continue;
       for (let h = s; h < e; h++) {
-        if (!planHours[i]) planHours[i] = new Set()
-        planHours[i].add(h % 24)
+        if (!planHours[i]) planHours[i] = new Set();
+        planHours[i].add(h % 24);
       }
     }
   }
@@ -427,37 +514,37 @@ function fromPlanJson(json) {
 
 /** "HH:MM" → 小时数（"24:00" 记作 24）。 */
 function parseHour(v) {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(String(v || '').trim())
-  if (!m) return null
-  return Number(m[1])
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(v || "").trim());
+  if (!m) return null;
+  return Number(m[1]);
 }
 
 /** 列表里的「录像计划详情」文案：星期一[✓] 星期二[✗] … */
 function describePlan(json) {
-  const parts = []
-  const days = DAYS.map((d) => d.label.replace('星期', '星期'))
-  let parsed = []
+  const parts = [];
+  const days = DAYS.map(d => d.label.replace("星期", "星期"));
+  let parsed = [];
   try {
-    parsed = JSON.parse(json || '[]')
+    parsed = JSON.parse(json || "[]");
   } catch (e) {
-    return '—'
+    return "—";
   }
   for (let i = 0; i < 7; i++) {
-    const segs = Array.isArray(parsed[i]) ? parsed[i] : []
-    const ok = segs.length > 0
-    let label = days[i]
+    const segs = Array.isArray(parsed[i]) ? parsed[i] : [];
+    const ok = segs.length > 0;
+    let label = days[i];
     if (ok && segs.length === 1) {
-      const seg = segs[0]
-      const s = seg['s' + (i + 1)]
-      const e = seg['e' + (i + 1)]
-      label += ` ${s}-${e}`
+      const seg = segs[0];
+      const s = seg["s" + (i + 1)];
+      const e = seg["e" + (i + 1)];
+      label += ` ${s}-${e}`;
     } else if (ok) {
-      label += ` ${segs.length}段`
+      label += ` ${segs.length}段`;
     }
-    parts.push(label + '[✓]')
-    if (!ok) parts[parts.length - 1] = days[i] + '[✗]'
+    parts.push(label + "[✓]");
+    if (!ok) parts[parts.length - 1] = days[i] + "[✗]";
   }
-  return parts.join(' ')
+  return parts.join(" ");
 }
 
 /* ==================== 数据加载 ==================== */
@@ -466,198 +553,209 @@ function describePlan(json) {
  * decapitalize 成 id/name/plan，前端读 row.Name 得到 undefined（列表空、时段全 ✗、弹窗不回显）。
  * 后端已改为小写驼峰，这里兼容两种写法。 */
 function normalizePlan(r) {
-  if (!r) return null
+  if (!r) return null;
   return {
-    id: r.id ?? r.ID ?? '',
-    name: r.name ?? r.Name ?? '',
-    plan: r.plan ?? r.Plan ?? '[[],[],[],[],[],[],[]]',
+    id: r.id ?? r.ID ?? "",
+    name: r.name ?? r.Name ?? "",
+    plan: r.plan ?? r.Plan ?? "[[],[],[],[],[],[],[]]",
     enable: r.enable ?? r.Enable ?? true,
-    createdAt: r.createdAt ?? r.CreatedAt ?? '',
-    updatedAt: r.updatedAt ?? r.UpdatedAt ?? '',
+    createdAt: r.createdAt ?? r.CreatedAt ?? "",
+    updatedAt: r.updatedAt ?? r.UpdatedAt ?? "",
     channelCount: r.channelCount ?? r.ChannelCount ?? 0
-  }
+  };
 }
 
 async function load() {
-  loading.value = true
+  loading.value = true;
   try {
-    const params = { start: offset.value, limit: pager.size }
-    if (query.q) params.q = query.q
-    const data = await cloudRecordApi.planList(params)
-    rows.value = (data?.rows || []).map(normalizePlan).filter(Boolean)
-    setTotal(data?.total ?? rows.value.length)
+    const params = { start: offset.value, limit: pager.size };
+    if (query.q) params.q = query.q;
+    const data = await cloudRecordApi.planList(params);
+    rows.value = (data?.rows || []).map(normalizePlan).filter(Boolean);
+    setTotal(data?.total ?? rows.value.length);
   } catch (e) {
-    ElMessage.error(e.message || '加载录像计划失败')
+    ElMessage.error(e.message || "加载录像计划失败");
   } finally {
-    loading.value = false
+    loading.value = false;
   }
 }
 
 function search() {
-  reset()
-  load()
+  reset();
+  load();
 }
 
 function goBack() {
-  router.push('/cloud')
+  router.push("/cloud");
 }
 
-const editDialog = ref(false)
-const editTarget = ref(null)
-const saving = ref(false)
-const form = reactive({ name: '', enable: true })
+const editDialog = ref(false);
+const editTarget = ref(null);
+const saving = ref(false);
+const form = reactive({ name: "", enable: true });
 
 function openEdit(row) {
-  editTarget.value = row
-  form.name = row?.name || ''
-  form.enable = row ? !!row.enable : true
-  resetPlanState()
-  if (row?.plan) fromPlanJson(row.plan)
+  editTarget.value = row;
+  form.name = row?.name || "";
+  form.enable = row ? !!row.enable : true;
+  resetPlanState();
+  if (row?.plan) fromPlanJson(row.plan);
   // 每次打开都重新取「今天/当前小时」：页面可能开了很久，
   // 跨过零点后高亮会错位
-  nowInfo.value = currentNow()
-  editDialog.value = true
+  nowInfo.value = currentNow();
+  editDialog.value = true;
 }
 
 async function doSave() {
   if (!form.name.trim()) {
-    ElMessage.warning('请填写计划名称')
-    return
+    ElMessage.warning("请填写计划名称");
+    return;
   }
   // 实测踩过：用户在今天（周五）画了格子，其实画到了「星期六」那行，保存后一直不录，
   // 以为是 bug。格子本身没有语义上的「今天」，光靠视觉标注不够 —— 保存时再确认一次。
   if (form.enable && !planCoversToday()) {
-    const todayLabel = DAYS[todayIndex.value]?.label || '今天'
-    if (!(await confirmAction(
-      `该计划没有覆盖「今天（${todayLabel}）」，今天不会因本计划自动录像。\n\n` +
-      '（若该通道已在通道管理里手动开启云端录像，则不受影响，仍会录制。）\n\n' +
-      '如果只想在其它星期录，可以继续保存；如果搞错了行，请点「取消」回去调整。',
-      '今天不会自动录像',
-      { confirmButtonText: '仍然保存', cancelButtonText: '回去调整' }
-    ))) return
+    const todayLabel = DAYS[todayIndex.value]?.label || "今天";
+    if (
+      !(await confirmAction(
+        `该计划没有覆盖「今天（${todayLabel}）」，今天不会因本计划自动录像。\n\n` +
+          "（若该通道已在通道管理里手动开启云端录像，则不受影响，仍会录制。）\n\n" +
+          "如果只想在其它星期录，可以继续保存；如果搞错了行，请点「取消」回去调整。",
+        "今天不会自动录像",
+        { confirmButtonText: "仍然保存", cancelButtonText: "回去调整" }
+      ))
+    )
+      return;
   }
-  saving.value = true
+  saving.value = true;
   try {
     await cloudRecordApi.planSave({
       id: editTarget.value?.id,
       name: form.name.trim(),
       plan: toPlanJson(),
       enable: form.enable
-    })
-    ElMessage.success('已保存')
-    editDialog.value = false
-    load()
+    });
+    ElMessage.success("已保存");
+    editDialog.value = false;
+    load();
   } catch (e) {
-    ElMessage.error(e.message || '保存失败')
+    ElMessage.error(e.message || "保存失败");
   } finally {
-    saving.value = false
+    saving.value = false;
   }
 }
 
 function planCoversToday() {
-  const s = planHours[todayIndex.value]
-  return !!s && s.size > 0
+  const s = planHours[todayIndex.value];
+  return !!s && s.size > 0;
 }
 
 async function toggleEnable(row, enable) {
   try {
-    await cloudRecordApi.planEnable({ id: row.id, enable })
-    row.enable = enable
-    ElMessage.success(enable ? '已启用' : '已停用')
+    await cloudRecordApi.planEnable({ id: row.id, enable });
+    row.enable = enable;
+    ElMessage.success(enable ? "已启用" : "已停用");
   } catch (e) {
-    ElMessage.error(e.message || '操作失败')
+    ElMessage.error(e.message || "操作失败");
   }
 }
 
 async function removePlan(row) {
-  if (!(await confirmAction(`确定删除录像计划「${row.name}」？`, '删除确认',
-    { confirmButtonText: '删除' }))) return
+  if (
+    !(await confirmAction(`确定删除录像计划「${row.name}」？`, "删除确认", {
+      confirmButtonText: "删除"
+    }))
+  )
+    return;
   try {
-    await cloudRecordApi.planRemove({ id: row.id })
-    ElMessage.success('已删除')
-    load()
+    await cloudRecordApi.planRemove({ id: row.id });
+    ElMessage.success("已删除");
+    load();
   } catch (e) {
-    ElMessage.error(e.message || '删除失败')
+    ElMessage.error(e.message || "删除失败");
   }
 }
 
-const chanDialog = ref(false)
-const chanTarget = ref(null)
-const chanRows = ref([])
-const chanLoading = ref(false)
-const chanSaving = ref(false)
-const chanQuery = ref('')
-const onlyRelated = ref(false)
-const picked = reactive(new Set())
+const chanDialog = ref(false);
+const chanTarget = ref(null);
+const chanRows = ref([]);
+const chanLoading = ref(false);
+const chanSaving = ref(false);
+const chanQuery = ref("");
+const onlyRelated = ref(false);
+const picked = reactive(new Set());
 /** 该计划原本已关联的通道键集合（用于「只看已选」）。 */
-const related = reactive(new Set())
+const related = reactive(new Set());
 
 function openChannels(row) {
-  chanTarget.value = row
-  chanQuery.value = ''
-  onlyRelated.value = false
-  picked.clear()
-  related.clear()
-  chanDialog.value = true
-  loadChannels()
-  loadRelated(row.id)
+  chanTarget.value = row;
+  chanQuery.value = "";
+  onlyRelated.value = false;
+  picked.clear();
+  related.clear();
+  chanDialog.value = true;
+  loadChannels();
+  loadRelated(row.id);
 }
 
 async function loadRelated(planId) {
   try {
-    const list = await cloudRecordApi.planChannelList({ id: planId, related: true, limit: 1000 })
-    for (const c of list || []) related.add(`${c.deviceId}/${c.channelId}`)
-    for (const k of related) picked.add(k)
+    const list = await cloudRecordApi.planChannelList({
+      id: planId,
+      related: true,
+      limit: 1000
+    });
+    for (const c of list || []) related.add(`${c.deviceId}/${c.channelId}`);
+    for (const k of related) picked.add(k);
   } catch (e) {
     // 忽略：已关联列表取不到时按「未选」处理
   }
 }
 
 async function loadChannels() {
-  if (!chanTarget.value) return
-  chanLoading.value = true
+  if (!chanTarget.value) return;
+  chanLoading.value = true;
   try {
     const list = await cloudRecordApi.planChannelList({
       id: chanTarget.value.id,
       q: chanQuery.value,
       related: onlyRelated.value,
       limit: 500
-    })
-    chanRows.value = list || []
+    });
+    chanRows.value = list || [];
   } catch (e) {
-    ElMessage.error(e.message || '加载通道失败')
+    ElMessage.error(e.message || "加载通道失败");
   } finally {
-    chanLoading.value = false
+    chanLoading.value = false;
   }
 }
 
 function isPicked(row) {
-  return picked.has(`${row.deviceId}/${row.channelId}`)
+  return picked.has(`${row.deviceId}/${row.channelId}`);
 }
 
 function togglePick(row, checked) {
-  const k = `${row.deviceId}/${row.channelId}`
-  if (checked) picked.add(k)
-  else picked.delete(k)
+  const k = `${row.deviceId}/${row.channelId}`;
+  if (checked) picked.add(k);
+  else picked.delete(k);
 }
 
-const chanTableRef = ref(null)
+const chanTableRef = ref(null);
 
 /**
  * 拖拽状态：anchor 是按下时那一行。「首行状态取反」是 Excel 习惯：
  * 从已选行拖到未选行 = 全部取消，反之全部选中。
  */
-const dragging = ref(false)
-const dragHover = ref(-1)
-let dragAnchor = -1
-let dragValue = true
+const dragging = ref(false);
+const dragHover = ref(-1);
+let dragAnchor = -1;
+let dragValue = true;
 
 /** 拖拽范围内整段高亮，让用户看清这次拖拽覆盖了哪些行。 */
 function chanRowClass({ rowIndex }) {
-  if (!dragging.value || dragAnchor < 0) return ''
-  const lo = Math.min(dragAnchor, dragHover.value)
-  const hi = Math.max(dragAnchor, dragHover.value)
-  return rowIndex >= lo && rowIndex <= hi ? 'is-drag-range' : ''
+  if (!dragging.value || dragAnchor < 0) return "";
+  const lo = Math.min(dragAnchor, dragHover.value);
+  const hi = Math.max(dragAnchor, dragHover.value);
+  return rowIndex >= lo && rowIndex <= hi ? "is-drag-range" : "";
 }
 
 /**
@@ -665,84 +763,84 @@ function chanRowClass({ rowIndex }) {
  * 让 checkbox 自己处理（否则会切换两次，表现为点了没反应）。
  */
 function onChanTableMouseDown(event) {
-  if (event.button !== 0) return
-  if (event.target?.closest?.('.el-checkbox')) return
-  const tr = event.target?.closest?.('.el-table__body tbody tr')
-  if (!tr) return
-  const idx = Array.from(tr.parentElement.children).indexOf(tr)
-  const row = chanRows.value[idx]
-  if (!row) return
-  dragAnchor = idx
-  dragHover.value = idx
+  if (event.button !== 0) return;
+  if (event.target?.closest?.(".el-checkbox")) return;
+  const tr = event.target?.closest?.(".el-table__body tbody tr");
+  if (!tr) return;
+  const idx = Array.from(tr.parentElement.children).indexOf(tr);
+  const row = chanRows.value[idx];
+  if (!row) return;
+  dragAnchor = idx;
+  dragHover.value = idx;
   // 首行状态取反：未选 → 本次全选；已选 → 本次全取消
-  dragValue = !isPicked(row)
-  dragging.value = true
-  togglePick(row, dragValue)
+  dragValue = !isPicked(row);
+  dragging.value = true;
+  togglePick(row, dragValue);
 }
 
 function onChanCellEnter(row) {
-  if (!dragging.value) return
-  const idx = chanRows.value.indexOf(row)
-  if (idx < 0) return
-  dragHover.value = idx
-  const lo = Math.min(dragAnchor, idx)
-  const hi = Math.max(dragAnchor, idx)
+  if (!dragging.value) return;
+  const idx = chanRows.value.indexOf(row);
+  if (idx < 0) return;
+  dragHover.value = idx;
+  const lo = Math.min(dragAnchor, idx);
+  const hi = Math.max(dragAnchor, idx);
   for (let i = lo; i <= hi; i++) {
-    const r = chanRows.value[i]
-    if (r) togglePick(r, dragValue)
+    const r = chanRows.value[i];
+    if (r) togglePick(r, dragValue);
   }
 }
 
 /** 结束拖拽：在行上松手、拖出表格、窗口任意位置松手都会走到。 */
 function endChanDrag() {
-  dragging.value = false
-  dragAnchor = -1
-  dragHover.value = -1
+  dragging.value = false;
+  dragAnchor = -1;
+  dragHover.value = -1;
 }
 
 /** 全选当前列表（受搜索/只看已选影响，即「所见即所选」）。 */
 function pickAllVisible() {
-  for (const r of chanRows.value) togglePick(r, true)
+  for (const r of chanRows.value) togglePick(r, true);
 }
 
 /** 清空全部选择（含不在当前列表里的，所以直接 clear 而不是遍历）。 */
 function clearPicked() {
-  picked.clear()
+  picked.clear();
 }
 
 async function saveChannels() {
-  if (!chanTarget.value) return
-  chanSaving.value = true
+  if (!chanTarget.value) return;
+  chanSaving.value = true;
   try {
     await cloudRecordApi.planSetChannels({
       id: chanTarget.value.id,
       channels: [...picked]
-    })
-    ElMessage.success('已保存关联通道')
-    chanDialog.value = false
-    load()
+    });
+    ElMessage.success("已保存关联通道");
+    chanDialog.value = false;
+    load();
   } catch (e) {
-    ElMessage.error(e.message || '保存失败')
+    ElMessage.error(e.message || "保存失败");
   } finally {
-    chanSaving.value = false
+    chanSaving.value = false;
   }
 }
 
 /** 统一的松手收尾：两种拖拽（时段格子 / 关联通道表格）都要复位。 */
 function onWindowMouseUp() {
-  endGridDrag()
-  endChanDrag()
+  endGridDrag();
+  endChanDrag();
 }
 
 onMounted(() => {
-  load()
+  load();
   // 拖拽可能在容器外松手（甚至拖出窗口），挂 window 兜底，否则 dragging / gridDrag 会一直为 true
-  window.addEventListener('mouseup', onWindowMouseUp)
-})
+  window.addEventListener("mouseup", onWindowMouseUp);
+});
 
 onUnmounted(() => {
-  window.removeEventListener('mouseup', onWindowMouseUp)
-})
+  window.removeEventListener("mouseup", onWindowMouseUp);
+});
 </script>
 
 <style scoped>

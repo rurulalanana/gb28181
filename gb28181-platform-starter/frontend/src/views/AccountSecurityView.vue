@@ -10,63 +10,63 @@
  * 页面路由在 `router/modules/home.ts` 里静态注册且 `showLink: false`，
  * 所以它不出现在侧栏，但地址可以直接打开/收藏。
  */
-import { onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import { confirmAction } from '@biz/utils/confirm'
-import { CopyDocument, Key } from '@element-plus/icons-vue'
-import { systemApi, userApi } from '@biz/api'
-import { useAuthStore } from '@biz/stores/auth'
-import HelpTip from '@biz/components/HelpTip.vue'
+import { onMounted, reactive, ref } from "vue";
+import { useRouter } from "vue-router";
+import { ElMessage } from "element-plus";
+import { confirmAction } from "@biz/utils/confirm";
+import { CopyDocument, Key } from "@element-plus/icons-vue";
+import { systemApi, userApi } from "@biz/api";
+import { useAuthStore } from "@biz/stores/auth";
+import HelpTip from "@biz/components/HelpTip.vue";
 
-const router = useRouter()
-const auth = useAuthStore()
+const router = useRouter();
+const auth = useAuthStore();
 
 /* ---------------- 修改密码 ---------------- */
 
-const pwd = reactive({ oldpassword: '', newpassword: '', confirm: '' })
-const saving = ref(false)
+const pwd = reactive({ oldpassword: "", newpassword: "", confirm: "" });
+const saving = ref(false);
 
 async function changePassword() {
   if (!pwd.oldpassword || !pwd.newpassword) {
-    ElMessage.warning('请填写完整')
-    return
+    ElMessage.warning("请填写完整");
+    return;
   }
   if (pwd.newpassword !== pwd.confirm) {
-    ElMessage.warning('两次输入的新密码不一致')
-    return
+    ElMessage.warning("两次输入的新密码不一致");
+    return;
   }
-  saving.value = true
+  saving.value = true;
   try {
     await systemApi.modifyPassword({
       oldpassword: pwd.oldpassword,
       newpassword: pwd.newpassword
-    })
-    ElMessage.success('密码已修改，请重新登录')
+    });
+    ElMessage.success("密码已修改，请重新登录");
     // 改密后旧 token 立即失效，主动登出比等下一次请求 401 更干净
-    await auth.logout()
-    router.push('/login')
+    await auth.logout();
+    router.push("/login");
   } catch (e) {
-    ElMessage.error(e.message || '修改失败')
+    ElMessage.error(e.message || "修改失败");
   } finally {
-    saving.value = false
+    saving.value = false;
   }
 }
 
 /* ---------------- API 密钥 ---------------- */
 
 /** 当前密钥状态（enabled / hint / createdAt），不含明文。 */
-const apiKeyState = reactive({ enabled: false, hint: '', createdAt: '' })
+const apiKeyState = reactive({ enabled: false, hint: "", createdAt: "" });
 /** 刚生成的明文，仅本次操作后显示。 */
-const newApiKey = ref('')
-const apiKeyBusy = ref(false)
+const newApiKey = ref("");
+const apiKeyBusy = ref(false);
 
 async function loadApiKey() {
   try {
-    const d = await userApi.apiKey()
-    apiKeyState.enabled = !!d?.enabled
-    apiKeyState.hint = d?.hint || ''
-    apiKeyState.createdAt = d?.createdAt || ''
+    const d = await userApi.apiKey();
+    apiKeyState.enabled = !!d?.enabled;
+    apiKeyState.hint = d?.hint || "";
+    apiKeyState.createdAt = d?.createdAt || "";
   } catch (e) {
     // 密钥状态取不到不该影响改密码：静默即可
   }
@@ -74,77 +74,82 @@ async function loadApiKey() {
 
 async function generateApiKey() {
   const tip = apiKeyState.enabled
-    ? '重新生成会让当前密钥立即失效，正在使用它的对接程序会立刻无法登录。继续？'
-    : '生成后请立刻复制保存，页面不会再次显示明文。继续？'
-  if (!(await confirmAction(tip, 'API 密钥', { confirmButtonText: '生成' }))) {
-    return
+    ? "重新生成会让当前密钥立即失效，正在使用它的对接程序会立刻无法登录。继续？"
+    : "生成后请立刻复制保存，页面不会再次显示明文。继续？";
+  if (!(await confirmAction(tip, "API 密钥", { confirmButtonText: "生成" }))) {
+    return;
   }
-  apiKeyBusy.value = true
+  apiKeyBusy.value = true;
   try {
-    const d = await userApi.generateApiKey()
-    newApiKey.value = d?.key || ''
-    apiKeyState.enabled = !!d?.enabled
-    apiKeyState.hint = d?.hint || ''
-    apiKeyState.createdAt = d?.createdAt || ''
-    ElMessage.success('已生成，请立刻复制')
+    const d = await userApi.generateApiKey();
+    newApiKey.value = d?.key || "";
+    apiKeyState.enabled = !!d?.enabled;
+    apiKeyState.hint = d?.hint || "";
+    apiKeyState.createdAt = d?.createdAt || "";
+    ElMessage.success("已生成，请立刻复制");
   } catch (e) {
-    ElMessage.error(e.message || '生成失败')
+    ElMessage.error(e.message || "生成失败");
   } finally {
-    apiKeyBusy.value = false
+    apiKeyBusy.value = false;
   }
 }
 
 async function revokeApiKey() {
   if (
-    !(await confirmAction('撤销后使用该密钥的对接程序将立即无法登录。继续？', '撤销 API 密钥', {
-      confirmButtonText: '撤销'
-    }))
+    !(await confirmAction(
+      "撤销后使用该密钥的对接程序将立即无法登录。继续？",
+      "撤销 API 密钥",
+      {
+        confirmButtonText: "撤销"
+      }
+    ))
   ) {
-    return
+    return;
   }
-  apiKeyBusy.value = true
+  apiKeyBusy.value = true;
   try {
-    await userApi.revokeApiKey()
-    newApiKey.value = ''
-    apiKeyState.enabled = false
-    apiKeyState.hint = ''
-    apiKeyState.createdAt = ''
-    ElMessage.success('已撤销')
+    await userApi.revokeApiKey();
+    newApiKey.value = "";
+    apiKeyState.enabled = false;
+    apiKeyState.hint = "";
+    apiKeyState.createdAt = "";
+    ElMessage.success("已撤销");
   } catch (e) {
-    ElMessage.error(e.message || '撤销失败')
+    ElMessage.error(e.message || "撤销失败");
   } finally {
-    apiKeyBusy.value = false
+    apiKeyBusy.value = false;
   }
 }
 
 /** 复制密钥：优先 clipboard，非安全上下文（http + 内网 IP）下回落 execCommand。 */
 async function copyApiKey() {
-  const text = newApiKey.value
-  if (!text) return
+  const text = newApiKey.value;
+  if (!text) return;
   try {
     if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-      ElMessage.success('已复制')
-      return
+      await navigator.clipboard.writeText(text);
+      ElMessage.success("已复制");
+      return;
     }
   } catch (e) {
     // 落到下面的兜底
   }
   try {
-    const ta = document.createElement('textarea')
-    ta.value = text
-    ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0'
-    document.body.appendChild(ta)
-    ta.select()
-    document.execCommand('copy')
-    ta.remove()
-    ElMessage.success('已复制')
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.cssText =
+      "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0";
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+    ElMessage.success("已复制");
   } catch (e) {
-    ElMessage.error('复制失败，请手动选中复制')
+    ElMessage.error("复制失败，请手动选中复制");
   }
 }
 
-onMounted(loadApiKey)
+onMounted(loadApiKey);
 </script>
 
 <template>
@@ -167,7 +172,12 @@ onMounted(loadApiKey)
             />
           </span>
         </div>
-        <el-form :model="pwd" label-width="92px" class="acct-form" @submit.prevent>
+        <el-form
+          :model="pwd"
+          label-width="92px"
+          class="acct-form"
+          @submit.prevent
+        >
           <el-form-item label="当前密码">
             <el-input
               v-model="pwd.oldpassword"
@@ -228,7 +238,7 @@ onMounted(loadApiKey)
             </div>
             <div class="acct-row">
               <span class="acct-label">生成时间</span>
-              <span>{{ apiKeyState.createdAt || '—' }}</span>
+              <span>{{ apiKeyState.createdAt || "—" }}</span>
             </div>
           </template>
 
@@ -254,9 +264,13 @@ onMounted(loadApiKey)
               :loading="apiKeyBusy"
               @click="generateApiKey"
             >
-              {{ apiKeyState.enabled ? '重新生成' : '生成密钥' }}
+              {{ apiKeyState.enabled ? "重新生成" : "生成密钥" }}
             </el-button>
-            <el-button v-if="apiKeyState.enabled" :loading="apiKeyBusy" @click="revokeApiKey">
+            <el-button
+              v-if="apiKeyState.enabled"
+              :loading="apiKeyBusy"
+              @click="revokeApiKey"
+            >
               撤销
             </el-button>
             <span class="form-hint">重新生成或撤销后，旧密钥立即失效</span>

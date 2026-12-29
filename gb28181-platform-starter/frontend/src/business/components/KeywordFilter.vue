@@ -16,12 +16,12 @@
 <script setup>
 defineProps({
   /** 提示语里直接写清能搜哪些字段，避免用户猜。 */
-  placeholder: { type: String, default: '搜索' },
+  placeholder: { type: String, default: "搜索" },
   /** 默认宽度与其它筛选控件对齐（见 main.css 的「筛选栏控件统一」）。 */
-  width: { type: String, default: '240px' }
-})
+  width: { type: String, default: "240px" }
+});
 
-const keyword = defineModel({ type: String, default: '' })
+const keyword = defineModel({ type: String, default: "" });
 </script>
 
 <style scoped>

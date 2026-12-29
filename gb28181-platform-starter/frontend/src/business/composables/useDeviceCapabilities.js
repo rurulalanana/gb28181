@@ -1,5 +1,5 @@
-import { computed, ref, watch } from 'vue'
-import { controlApi } from '@biz/api'
+import { computed, ref, watch } from "vue";
+import { controlApi } from "@biz/api";
 
 /**
  * 设备控制能力表（`GET /api/v1/device/capabilities`）。
@@ -28,20 +28,20 @@ import { controlApi } from '@biz/api'
  */
 export function useDeviceCapabilities(serial, { immediate = true } = {}) {
   /** 支持的能力名集合。 */
-  const supported = ref(new Set())
+  const supported = ref(new Set());
   /** 能力名 → 不支持原因。 */
-  const reasons = ref({})
+  const reasons = ref({});
   /** 接入方式（{@code gb28181} / {@code dahua}），仅用于展示。 */
-  const kind = ref('')
-  const loading = ref(false)
+  const kind = ref("");
+  const loading = ref(false);
   /** 是否已成功取到能力表。为 false 时一切按「支持」处理。 */
-  const loaded = ref(false)
+  const loaded = ref(false);
   /** 取失败的原因（调试用，不展示给用户）。 */
-  const failed = ref('')
+  const failed = ref("");
 
   function currentSerial() {
-    const v = typeof serial === 'function' ? serial() : serial?.value
-    return v || ''
+    const v = typeof serial === "function" ? serial() : serial?.value;
+    return v || "";
   }
 
   /**
@@ -53,8 +53,8 @@ export function useDeviceCapabilities(serial, { immediate = true } = {}) {
    * @param {string} capability 能力名，见后端 `DeviceCapability` 枚举
    */
   function supports(capability) {
-    if (!loaded.value) return true
-    return supported.value.has(capability)
+    if (!loaded.value) return true;
+    return supported.value.has(capability);
   }
 
   /**
@@ -63,7 +63,7 @@ export function useDeviceCapabilities(serial, { immediate = true } = {}) {
    * <p>直接拿去当 `el-tooltip` 的 content 或按钮的 `title`。
    */
   function reason(capability) {
-    return reasons.value[capability] || ''
+    return reasons.value[capability] || "";
   }
 
   /**
@@ -73,7 +73,7 @@ export function useDeviceCapabilities(serial, { immediate = true } = {}) {
    * @param {boolean} [alreadyDisabled] 业务侧原有的禁用条件（如未上屏、正在运行）
    */
   function disabled(capability, alreadyDisabled = false) {
-    return Boolean(alreadyDisabled) || !supports(capability)
+    return Boolean(alreadyDisabled) || !supports(capability);
   }
 
   /**
@@ -82,52 +82,52 @@ export function useDeviceCapabilities(serial, { immediate = true } = {}) {
    * @param {string} capability 能力名
    * @param {string} [normalTip] 正常情况下的提示
    */
-  function tip(capability, normalTip = '') {
-    const r = reason(capability)
-    return r || normalTip
+  function tip(capability, normalTip = "") {
+    const r = reason(capability);
+    return r || normalTip;
   }
 
   async function reload() {
-    const id = currentSerial()
+    const id = currentSerial();
     if (!id) {
-      supported.value = new Set()
-      reasons.value = {}
-      loaded.value = false
-      return
+      supported.value = new Set();
+      reasons.value = {};
+      loaded.value = false;
+      return;
     }
-    loading.value = true
+    loading.value = true;
     try {
-      const data = await controlApi.capabilities(id)
-      supported.value = new Set(data?.supported || [])
-      const map = {}
+      const data = await controlApi.capabilities(id);
+      supported.value = new Set(data?.supported || []);
+      const map = {};
       for (const item of data?.unsupported || []) {
-        map[item.capability] = item.reason || ''
+        map[item.capability] = item.reason || "";
       }
-      reasons.value = map
-      kind.value = data?.kind || ''
-      loaded.value = true
-      failed.value = ''
+      reasons.value = map;
+      kind.value = data?.kind || "";
+      loaded.value = true;
+      failed.value = "";
     } catch (e) {
       /*
        * 失败一律当「全支持」：旧后端没有这个端点，或网络抖动。
        * 锁死按钮比「点了再报错」更伤可用性。
        */
-      supported.value = new Set()
-      reasons.value = {}
-      loaded.value = false
-      failed.value = e?.message || String(e)
+      supported.value = new Set();
+      reasons.value = {};
+      loaded.value = false;
+      failed.value = e?.message || String(e);
     } finally {
-      loading.value = false
+      loading.value = false;
     }
   }
 
   watch(
     () => currentSerial(),
     () => {
-      if (immediate) reload()
+      if (immediate) reload();
     },
     { immediate }
-  )
+  );
 
   return {
     supported,
@@ -142,6 +142,8 @@ export function useDeviceCapabilities(serial, { immediate = true } = {}) {
     tip,
     reload,
     /** 当前是否为厂商 SDK 直连设备（部分面板据此切换 Tab）。 */
-    isSdkDevice: computed(() => loaded.value && kind.value && kind.value !== 'gb28181')
-  }
+    isSdkDevice: computed(
+      () => loaded.value && kind.value && kind.value !== "gb28181"
+    )
+  };
 }

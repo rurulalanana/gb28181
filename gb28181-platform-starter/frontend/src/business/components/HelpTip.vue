@@ -18,14 +18,14 @@
 </template>
 
 <script setup>
-import { QuestionFilled } from '@element-plus/icons-vue'
+import { QuestionFilled } from "@element-plus/icons-vue";
 
 defineProps({
   /** 说明文字。为空时不显示 tooltip（图标仍在，用于对齐）。 */
-  text: { type: String, default: '' },
+  text: { type: String, default: "" },
   /** 弹出方向，默认上方。 */
-  placement: { type: String, default: 'top' }
-})
+  placement: { type: String, default: "top" }
+});
 </script>
 
 <style scoped>

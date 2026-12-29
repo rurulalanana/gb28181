@@ -63,12 +63,15 @@ export const setConfig = (cfg?: Record<string, any>) => {
 
 export const getConfig = (key?: string): any => {
   if (typeof key === "string") {
-    return key.split(".").reduce((acc, part) => (acc ? acc[part] : undefined), config as any);
+    return key
+      .split(".")
+      .reduce((acc, part) => (acc ? acc[part] : undefined), config as any);
   }
   return config;
 };
 
-export const responsiveStorageNameSpace = () => getConfig("ResponsiveStorageNameSpace");
+export const responsiveStorageNameSpace = () =>
+  getConfig("ResponsiveStorageNameSpace");
 
 /** 保持 pure-admin 入口契约；同步返回，不阻塞 mount。 */
 export const getPlatformConfig = async (app: App): Promise<any> => {

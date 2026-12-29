@@ -1,7 +1,9 @@
 # gb28181
 
 GB/T 28181 视频监控平台。**单仓库 + Maven 父子工程**：根 `pom.xml` 是 parent，
-六个子目录是它的 module，由 Maven 自动推导构建顺序。
+根工程聚合 9 个模块，使用 JDK 21，由 Maven 推导构建顺序。
+
+开发参考见[媒体核心设计与扩展指南](gb28181-platform-starter/docs/媒体核心设计.md)。
 
 仓库地址：<https://github.com/rurulalanana/gb28181>
 
@@ -13,7 +15,7 @@ GB/T 28181 视频监控平台。**单仓库 + Maven 父子工程**：根 `pom.xm
 
 ```
 C:\Users\lixianzhao\IdeaProjects\gb28181\
-├── pom.xml                       parent pom（modules + 统一 java.version=17 + 统一版本 2.0.0）
+├── pom.xml                       parent pom（modules + 统一 java.version=21 + 统一版本 2.0.0）
 ├── README.md                     本文件
 ├── .gitignore / .gitattributes   根级忽略规则与 Git LFS 规则
 ├── .github\                      Copilot 工作区说明（copilot-instructions.md）
@@ -180,6 +182,7 @@ cd gb28181-sip
     pnpm install                     # Node >= 20.19 / pnpm >= 9
     pnpm dev                         # 开发（Vite 8848，/api /rtp 代理已在 vite.config.ts）
     pnpm typecheck                   # tsc --noEmit + vue-tsc
+    pnpm test:player                 # 播放协议、地址、会话重建和录像控制的回归测试
     pnpm build                       # 产物直接写进 ../src/main/resources/static/
 
 ⚠️ 构建必须保留的三条约束：
@@ -189,7 +192,15 @@ cd gb28181-sip
 2. 产物路径前缀必须是 `assets/` 而不是骨架默认的 `static/`：后端
    `SpaWebConfiguration` 的 SPA 兜底白名单没有 `static`，用默认前缀会让 JS 请求
    被转发成 `index.html`，浏览器按脚本解析直接白屏。
-3. `index.html` 里 `/js/liveplayer-lib.min.js` 是同步 UMD 脚本，不能加 `type="module"`；
+3. WebRTC 和 FLV 首次使用时，由 `LivePlayerEngine` 顺序加载基础库和 Vue 组件。两者均为普通 UMD 脚本，不能加 `type="module"`。
+
+#### 播放器接入
+
+页面统一使用 `src/business/components/MediaPlayer.vue`，父容器需有尺寸和定位。`playChannel({ serial, code, streamnumber })` 负责直播点播，自动码流省略 `streamnumber`。已有地址时调用 `playStream(streamId, info, options)`，设备回放传入带 `_playback` 的会话键和 `vod` 控制回调。云录像绑定 `:record`，通过 `@ended` 续播。停止和卸载都会释放本地播放资源。
+
+`resolvePlayUrls.js` 根据可用地址和浏览器能力排列协议，`useLivePlayer.js` 管理一次播放的尝试和取消。HLS 优先用浏览器原生能力，需要 MSE 时按需加载 hls.js。FLV 走视频通道，音频优先用 WebRTC。实际能否解码 H.265 取决于设备、浏览器和源流，前端不做转码。
+
+HTTPS 站点需将 ZLM 的 `/rtp/`、`/<应用名>/<流名>.live.flv`、HLS 清单及分片转发到媒体服务并支持 WebSocket 升级。已有 Nginx 站点需对照 `TlsCertificateService.MEDIA_LOCATION` 核对路由，更新 JAR 不会自动覆盖已安装的站点配置。
    两个 liveplayer 文件放在 `public/js/`，构建时原样拷进产物。
 
 本地启动 WebRTC 必须加 `--gb28181.rtc-extern-ip=auto`（或显式局域网 IP），
@@ -221,7 +232,7 @@ starter 五个 `xxx.module.version` 属性 + 各模块自己的 `<version>`）�
 发一次版要全部改对；漏改一处**不会报错**，只会在运行时表现为「fat jar 里嵌的是旧库」。
 
 **为什么是 2.0.0**：`gb28181-sip` 在 Maven Central 上已发布到 1.0.6、`gb28181-sip-zlm` 到 1.0.4，
-那些都是 Java 8 字节码。本轮统一到 Java 17（字节码 52 → 61）是破坏性变更，
+那些都是 Java 8 字节码。当前统一到 Java 21（字节码 52 → 65）是破坏性变更，
 不能复用 1.0.x 坐标，否则下游会拿到「版本号一样、JDK 加载不了」的东西。
 
 ### 3.2 starter 为什么不继承 spring-boot-starter-parent
@@ -346,7 +357,7 @@ cd /opt/gb28181 && ./gb.sh restart
 ```
 
 `gb.sh start|stop|restart|status|jar`。
-⚠️ **停止总是等 20 秒超时后强杀** —— 这是 ZLM 原生析构的已知问题，不是故障。
+停机看门狗使用独立守护线程计时，正常关闭无需等待。超过 30 秒仍未结束会强制退出，请检查停机日志和未完成的录像归档。
 
 连接信息在 `.vscode/mcp.json`（已 gitignore，不入库）。
 
@@ -388,7 +399,7 @@ psql -h 127.0.0.1 -U postgres -d gb28181
 
 ## 7. 注意事项
 
-- **不要在本目录 `git init`**。六个子目录各有自己的仓库，在这里建仓库会把它们全变成嵌套仓库。
+- 根目录已是统一的 Git 仓库，在根目录管理各模块的变更。
 - **不要创建 tag 或 GitHub Release 而不先确认**。
 - **大华 / 海康 SDK 不能入库**：`sdk/` 与 `lib/` 已在各模块 `.gitignore` 里，厂商许可不允许随公开仓库分发。
 - **`src/main/resources/static/` 是入库的**，改前端必须重新 build 并一起提交。

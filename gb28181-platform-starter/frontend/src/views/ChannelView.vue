@@ -1,47 +1,75 @@
 <template>
   <div class="page is-fill">
-
     <el-card shadow="never">
-    <div class="filter-bar">
-      <!-- 搜索框统一用 KeywordFilter（宽 240 / 高 32 / 圆角 6，见 main.css） -->
-      <KeywordFilter
-        v-model="query.q"
-        placeholder="通道编码 / 名称"
-        @keyup.enter="search"
-      />
-      <el-select v-model="query.online" placeholder="全部状态" clearable style="width: 130px">
-        <el-option label="在线" :value="true" />
-        <el-option label="离线" :value="false" />
-      </el-select>
-      <el-tag v-if="query.serial" closable type="info" @close="clearSerialFilter">
-        <span class="mono">{{ query.serial }}</span>
-      </el-tag>
-      <el-button type="primary" @click="search">
-        <el-icon><Search /></el-icon> 查询
-      </el-button>
-<div class="filter-actions">
-            <el-button size="small" :loading="loading" @click="load">
-              <el-icon><Refresh /></el-icon> 刷新
-            </el-button>
-          </div>
-    </div>
+      <div class="filter-bar">
+        <!-- 搜索框统一用 KeywordFilter（宽 240 / 高 32 / 圆角 6，见 main.css） -->
+        <KeywordFilter
+          v-model="query.q"
+          placeholder="通道编码 / 名称"
+          @keyup.enter="search"
+        />
+        <el-select
+          v-model="query.online"
+          placeholder="全部状态"
+          clearable
+          style="width: 130px"
+        >
+          <el-option label="在线" :value="true" />
+          <el-option label="离线" :value="false" />
+        </el-select>
+        <el-tag
+          v-if="query.serial"
+          closable
+          type="info"
+          @close="clearSerialFilter"
+        >
+          <span class="mono">{{ query.serial }}</span>
+        </el-tag>
+        <el-button type="primary" @click="search">
+          <el-icon><Search /></el-icon> 查询
+        </el-button>
+        <div class="filter-actions">
+          <el-button size="small" :loading="loading" @click="load">
+            <el-icon><Refresh /></el-icon> 刷新
+          </el-button>
+        </div>
+      </div>
 
       <!-- 列结构对齐 LiveGBS 的「设备 > 通道列表」页 -->
-      <el-table ref="tableRef" v-loading="loading" :data="channels" stripe table-layout="fixed">
-        <el-table-column prop="channel" label="通道号" min-width="96" align="center" sortable>
+      <el-table
+        ref="tableRef"
+        v-loading="loading"
+        :data="channels"
+        stripe
+        table-layout="fixed"
+      >
+        <el-table-column
+          prop="channel"
+          label="通道号"
+          min-width="96"
+          align="center"
+          sortable
+        >
           <template #default="{ row }">
-            <span class="text-muted">{{ row.channel ?? '—' }}</span>
+            <span class="text-muted">{{ row.channel ?? "—" }}</span>
           </template>
         </el-table-column>
 
-        <el-table-column prop="id" label="通道国标编号" min-width="168" sortable>
-          <template #default="{ row }"><span class="mono code-sm">{{ row.id }}</span></template>
+        <el-table-column
+          prop="id"
+          label="通道国标编号"
+          min-width="168"
+          sortable
+        >
+          <template #default="{ row }"
+            ><span class="mono code-sm">{{ row.id }}</span></template
+          >
         </el-table-column>
 
         <el-table-column
           label="通道名称"
           min-width="124"
-          :sort-by="(r) => r.customName || r.name || ''"
+          :sort-by="r => r.customName || r.name || ''"
           sortable
           show-overflow-tooltip
         >
@@ -60,10 +88,14 @@
             <span
               v-else
               class="name-text"
-              :class="{ 'is-editable': canUpdate, 'is-empty': !(row.customName || row.name) }"
+              :class="{
+                'is-editable': canUpdate,
+                'is-empty': !(row.customName || row.name)
+              }"
               :title="canUpdate ? '点击修改名称' : ''"
               @click="canUpdate && startNameEdit(row)"
-            >{{ row.customName || row.name || '—' }}</span>
+              >{{ row.customName || row.name || "—" }}</span
+            >
           </template>
         </el-table-column>
 
@@ -75,8 +107,13 @@
                 :class="row.status === 'ON' ? 'is-online' : 'is-offline'"
                 title="点击查看设备详情"
                 @click="openDeviceDetail(row)"
-              >{{ row.status === 'ON' ? '在线' : '离线' }}</span>
-              <el-icon class="traffic-icon" title="点击查看设备详情" @click="openDeviceDetail(row)">
+                >{{ row.status === "ON" ? "在线" : "离线" }}</span
+              >
+              <el-icon
+                class="traffic-icon"
+                title="点击查看设备详情"
+                @click="openDeviceDetail(row)"
+              >
                 <Histogram />
               </el-icon>
             </div>
@@ -89,7 +126,9 @@
               content="按需直播：无人观看时自动停流以节省设备带宽。与「云端录像」互斥——开启它会自动关闭云端录像。"
               placement="top"
             >
-              <span class="th-with-tip">按需直播 <el-icon><QuestionFilled /></el-icon></span>
+              <span class="th-with-tip"
+                >按需直播 <el-icon><QuestionFilled /></el-icon
+              ></span>
             </el-tooltip>
           </template>
           <template #default="{ row }">
@@ -101,7 +140,7 @@
               inline-prompt
               active-text="开"
               inactive-text="关"
-              @change="(val) => toggleOndemand(row, val)"
+              @change="val => toggleOndemand(row, val)"
             />
           </template>
         </el-table-column>
@@ -112,7 +151,9 @@
               content="云端录像：平台持续把这段流录成 MP4，要求流一直在线。与「按需直播」互斥——开启它会自动关闭按需直播。开启后为全天录制，会忽略录像计划的时段限制。"
               placement="top"
             >
-              <span class="th-with-tip">云端录像 <el-icon><QuestionFilled /></el-icon></span>
+              <span class="th-with-tip"
+                >云端录像 <el-icon><QuestionFilled /></el-icon
+              ></span>
             </el-tooltip>
           </template>
           <template #default="{ row }">
@@ -124,7 +165,7 @@
               inline-prompt
               active-text="开"
               inactive-text="关"
-              @change="(val) => toggleCloudRecord(row, val)"
+              @change="val => toggleCloudRecord(row, val)"
             />
           </template>
         </el-table-column>
@@ -137,7 +178,7 @@
 
         <el-table-column label="厂家" min-width="96" show-overflow-tooltip>
           <template #default="{ row }">
-            <span class="text-muted">{{ row.manufacturer || '—' }}</span>
+            <span class="text-muted">{{ row.manufacturer || "—" }}</span>
           </template>
         </el-table-column>
 
@@ -154,7 +195,10 @@
               :disabled="ptzPending.has(row.id)"
               @command="handlePtzCommand"
             >
-              <span class="ptz-link" :class="{ 'is-busy': ptzPending.has(row.id) }">
+              <span
+                class="ptz-link"
+                :class="{ 'is-busy': ptzPending.has(row.id) }"
+              >
                 {{ ptzText(row) }}
                 <el-icon class="ptz-arrow"><ArrowDown /></el-icon>
               </span>
@@ -182,24 +226,41 @@
               :class="{ 'is-editable': canPosition }"
               :title="canPosition ? '点击修改经纬度' : ''"
               @click="canPosition && openPosition(row)"
-            >{{ positionText(row) }}</span>
+              >{{ positionText(row) }}</span
+            >
           </template>
         </el-table-column>
 
-        <el-table-column prop="updatedAt" label="更新时间" min-width="156" show-overflow-tooltip>
+        <el-table-column
+          prop="updatedAt"
+          label="更新时间"
+          min-width="156"
+          show-overflow-tooltip
+        >
           <template #default="{ row }">
-            <span class="text-muted">{{ row.updatedAt || '—' }}</span>
+            <span class="text-muted">{{ row.updatedAt || "—" }}</span>
           </template>
         </el-table-column>
 
-        <el-table-column prop="createdAt" label="创建时间" min-width="156" show-overflow-tooltip>
+        <el-table-column
+          prop="createdAt"
+          label="创建时间"
+          min-width="156"
+          show-overflow-tooltip
+        >
           <template #default="{ row }">
-            <span class="text-muted">{{ row.createdAt || '—' }}</span>
+            <span class="text-muted">{{ row.createdAt || "—" }}</span>
           </template>
         </el-table-column>
 
         <!-- 操作列固定右侧：13 列必然超宽，不固定就要横向滚动才能找到入口 -->
-        <el-table-column label="操作" min-width="316" align="center" class-name="op-col" fixed="right">
+        <el-table-column
+          label="操作"
+          min-width="316"
+          align="center"
+          class-name="op-col"
+          fixed="right"
+        >
           <template #default="{ row }">
             <el-button
               link
@@ -265,7 +326,13 @@
     -->
     <el-dialog
       v-model="previewDialog"
-      :title="'实时预览 · ' + (previewTarget?.customName || previewTarget?.name || previewTarget?.id || '')"
+      :title="
+        '实时预览 · ' +
+        (previewTarget?.customName ||
+          previewTarget?.name ||
+          previewTarget?.id ||
+          '')
+      "
       width="min(1520px, 96vw)"
       top="5vh"
       class="preview-dialog"
@@ -277,7 +344,15 @@
         <!-- 视频 16:9 居中；黑底只挂在 .video-box 上（见样式说明） -->
         <div class="preview-stage">
           <div class="video-box">
-            <div ref="videoContainer" class="video-container" />
+            <MediaPlayer
+              ref="player"
+              class="video-container"
+              protocol-menu
+              :quality-options="hasStreamSwitch ? STREAM_OPTIONS : []"
+              :quality="streamChoice"
+              @quality-change="switchStreamTo"
+              @fatal="msg => ElMessage.error(msg)"
+            />
             <!--
               框选图层必须挂在 .video-box 内：组件靠 parentElement 找到同层的 <video>
               来算画面真实矩形（区分黑边），挂在外面就拿不到 video 元素。
@@ -317,13 +392,15 @@
               class="video-ai-btn"
               :class="{ 'is-on': vision.isOn(visionKey) }"
               :disabled="!playing || vision.isPending(visionKey)"
-              :title="vision.isOn(visionKey)
-                ? '这一路正在检测，点击可选择停止方式'
-                : '对这一路开启人形检测'"
+              :title="
+                vision.isOn(visionKey)
+                  ? '这一路正在检测，点击可选择停止方式'
+                  : '对这一路开启人形检测'
+              "
               @click.stop="onAiClick"
             >
               <el-icon :size="12"><Aim /></el-icon>
-              {{ vision.isOn(visionKey) ? 'AI 检测中' : 'AI 检测' }}
+              {{ vision.isOn(visionKey) ? "AI 检测中" : "AI 检测" }}
             </button>
             <!--
               状态角标叠在画面左上角。挂在右栏时那 65px 会全变成视频上下的黑边，
@@ -334,58 +411,6 @@
               <span class="video-state-dot" />
               <span class="video-state-text">{{ state }}</span>
             </div>
-
-            <!--
-              控制栏按钮由引擎用 DOM 创建，Vue 拿不到组件实例，只能把元素当
-              el-popover 虚拟锚点。placement=top：控制栏在底部，而 .video-box 是
-              overflow:hidden，往下弹会被裁掉。
-            -->
-            <el-popover
-              v-model:visible="protoMenuVisible"
-              :virtual-ref="protoAnchorEl"
-              virtual-triggering
-              trigger="click"
-              placement="top-end"
-              :width="150"
-              popper-class="preview-proto-menu"
-            >
-              <div class="proto-menu">
-                <button
-                  v-for="o in protoOptions"
-                  :key="o.value"
-                  type="button"
-                  class="proto-menu-item"
-                  :class="{ 'is-current': o.value === proto }"
-                  @click="switchProtoTo(o.value)"
-                >
-                  {{ o.label }}
-                </button>
-              </div>
-            </el-popover>
-
-            <!-- 码流菜单：与协议菜单同一套虚拟锚点做法（按钮由播放引擎用 DOM 创建） -->
-            <el-popover
-              v-model:visible="streamMenuVisible"
-              :virtual-ref="streamAnchorEl"
-              virtual-triggering
-              trigger="click"
-              placement="top-end"
-              :width="150"
-              popper-class="preview-proto-menu"
-            >
-              <div class="proto-menu">
-                <button
-                  v-for="o in STREAM_OPTIONS"
-                  :key="o.value"
-                  type="button"
-                  class="proto-menu-item"
-                  :class="{ 'is-current': o.value === streamChoice }"
-                  @click="switchStreamTo(o.value)"
-                >
-                  {{ o.label }}
-                </button>
-              </div>
-            </el-popover>
           </div>
         </div>
         <div v-if="hasPtz" class="preview-side">
@@ -427,7 +452,12 @@
       </el-form>
       <template #footer>
         <el-button @click="positionDialog = false">取消</el-button>
-        <el-button type="primary" :loading="positionSaving" @click="savePosition">保存</el-button>
+        <el-button
+          type="primary"
+          :loading="positionSaving"
+          @click="savePosition"
+          >保存</el-button
+        >
       </template>
     </el-dialog>
 
@@ -440,113 +470,95 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
-import { useRoute, useRouter } from 'vue-router'
-import { deviceApi, streamApi, systemApi, visionApi } from '@biz/api'
-import { resolvePlayUrls, hasPlayUrl, availableProtocols, LIVE_DEFAULT_PROTOCOL, isMobileClient } from '@biz/player/resolvePlayUrls'
-import { useLivePlayer } from '@biz/composables/useLivePlayer'
-import { useStreamPlayback } from '@biz/composables/useStreamPlayback'
-import { usePlayerStateType } from '@biz/composables/usePlayerState'
-import { usePagination } from '@biz/composables/usePagination'
-import { useFillTableRows } from '@biz/composables/useFillTableRows'
-import { useVision } from '@biz/composables/useVision'
-import { useAuthStore } from '@biz/stores/auth'
-import KeywordFilter from '@biz/components/KeywordFilter.vue'
-import PtzPanel from '@biz/components/PtzPanel.vue'
-import TrackBox from '@biz/components/TrackBox.vue'
-import VisionBox from '@biz/components/VisionBox.vue'
-import TablePager from '@biz/components/TablePager.vue'
-import DeviceDetailDialog from '@biz/components/DeviceDetailDialog.vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
+import { ElMessage } from "element-plus";
+import { useRoute, useRouter } from "vue-router";
+import { deviceApi, streamApi, visionApi } from "@biz/api";
+import MediaPlayer from "@biz/components/MediaPlayer.vue";
+import { usePlayerStateType } from "@biz/composables/usePlayerState";
+import { usePagination } from "@biz/composables/usePagination";
+import { useFillTableRows } from "@biz/composables/useFillTableRows";
+import { useVision } from "@biz/composables/useVision";
+import { useAuthStore } from "@biz/stores/auth";
+import KeywordFilter from "@biz/components/KeywordFilter.vue";
+import PtzPanel from "@biz/components/PtzPanel.vue";
+import TrackBox from "@biz/components/TrackBox.vue";
+import VisionBox from "@biz/components/VisionBox.vue";
+import TablePager from "@biz/components/TablePager.vue";
+import DeviceDetailDialog from "@biz/components/DeviceDetailDialog.vue";
 
+const router = useRouter();
+const route = useRoute();
 
-const router = useRouter()
-const route = useRoute()
+const auth = useAuthStore();
 
-const auth = useAuthStore()
+const canWrite = computed(() => auth.can("channel:write"));
+const canUpdate = computed(() => auth.can("channel:update"));
+const canPosition = computed(() => auth.can("channel:position"));
+const canOndemand = computed(() => auth.can("channel:ondemand"));
+const canRecord = computed(() => auth.can("channel:record"));
+const canAudio = computed(() => auth.can("channel:audio"));
+const canShare = computed(() => auth.can("channel:share"));
 
-const canWrite = computed(() => auth.can('channel:write'))
-const canUpdate = computed(() => auth.can('channel:update'))
-const canPosition = computed(() => auth.can('channel:position'))
-const canOndemand = computed(() => auth.can('channel:ondemand'))
-const canRecord = computed(() => auth.can('channel:record'))
-const canAudio = computed(() => auth.can('channel:audio'))
-const canShare = computed(() => auth.can('channel:share'))
-
-const channels = ref([])
-const loading = ref(false)
-const query = reactive({ q: '', online: null, serial: '' })
+const channels = ref([]);
+const loading = ref(false);
+const query = reactive({ q: "", online: null, serial: "" });
 
 /** 行高随表体可用高度自适应 */
-const tableRef = ref(null)
-useFillTableRows(tableRef, () => channels.value.length)
+const tableRef = ref(null);
+useFillTableRows(tableRef, () => channels.value.length);
 
 /** 正在切换云端录像开关的通道编码集合（loading / 防重复点击）。 */
-const recordPending = reactive(new Set())
+const recordPending = reactive(new Set());
 
-const ptzPending = reactive(new Set())
+const ptzPending = reactive(new Set());
 
-const ondemandPending = reactive(new Set())
+const ondemandPending = reactive(new Set());
 
-const positionDialog = ref(false)
-const positionTarget = ref(null)
-const positionLon = ref('')
-const positionLat = ref('')
-const positionSaving = ref(false)
+const positionDialog = ref(false);
+const positionTarget = ref(null);
+const positionLon = ref("");
+const positionLat = ref("");
+const positionSaving = ref(false);
 
 /** 所属设备详情弹窗（状态记录 / 流量统计 / 移动轨迹 / 会话列表）。 */
-const detailVisible = ref(false)
-const detailTarget = ref(null)
+const detailVisible = ref(false);
+const detailTarget = ref(null);
 
-const previewDialog = ref(false)
-const previewTarget = ref(null)
-const proto = ref(LIVE_DEFAULT_PROTOCOL)
-const mediaHttpPort = ref(null)
+const previewDialog = ref(false);
+const previewTarget = ref(null);
 
 /**
  * 该通道能不能切换码流。判据由后端给（{@code ChannelVo.streamSwitchable}）：
  * <ul>
  *   <li>SDK 直连设备（大华等）：走 RTSP {@code subtype}，恒支持</li>
  *   <li>国标设备：目录里上报了两路以上 {@code StreamNumberList} 才算支持 ——
- *       2016 版设备不认 SSRC 后 4 位的码流编号，给了子码流选项也只会推主码流</li>
+ *       部分旧设备不识别选流属性，给了子码流选项也只会推主码流</li>
  * </ul>
  * 没上报就一律不显示，宁可少一个选项，也不给点了没反应的开关。
  */
-const hasStreamSwitch = computed(() => !!previewTarget.value?.streamSwitchable)
+const hasStreamSwitch = computed(() => !!previewTarget.value?.streamSwitchable);
 
 /**
  * 码流选项。{@code auto} 表示不传 {@code streamnumber}，让后端按设备配置决定
  * （国标看 {@code gb_device.stream_index}，大华等 SDK 设备同样看它，缺省主码流）。
  */
 const STREAM_OPTIONS = [
-  { value: 'auto', label: '自动码流' },
-  { value: '0', label: '主码流' },
-  { value: '1', label: '子码流' }
-]
-const streamChoice = ref('auto')
+  { value: "auto", label: "自动码流" },
+  { value: "0", label: "主码流" },
+  { value: "1", label: "子码流" }
+];
+const streamChoice = ref("auto");
 
 /** 选择值 → 请求参数。{@code auto} 不传，让后端用设备配置。 */
 function streamParam() {
-  return streamChoice.value === 'auto' ? undefined : Number(streamChoice.value)
+  return streamChoice.value === "auto" ? undefined : Number(streamChoice.value);
 }
 
-/** 播放器容器（xgplayer 在内部创建 video 元素）。 */
-const videoContainer = ref(null)
-const player = useLivePlayer(videoContainer)
-
-/*
- * 协议下拉跟随播放器实际使用的协议。不同步的话弹窗一直显示 WebRTC、
- * 画面却走 FLV，排查时会被带偏。
- */
-watch(
-  () => player.protocol.value,
-  (p) => {
-    if (p && p !== proto.value) proto.value = p
-  }
-)
-const playing = computed(() => player.playing.value)
-const state = computed(() => player.state.value)
-const stateType = usePlayerStateType(state)
+const player = ref(null);
+const playing = computed(() => !!player.value?.playing);
+const state = computed(() => player.value?.state || "未开始");
+const stateType = usePlayerStateType(state);
 
 // ==================== AI 检测 ====================
 
@@ -557,23 +569,25 @@ const stateType = usePlayerStateType(state)
  * 轮询列表也只有那一个，开销可以忽略；共用一个全局单例反而要处理
  * 「页面切走时该不该停」这类跨页面生命周期问题。
  */
-const vision = useVision()
+const vision = useVision();
 
 /** 当前预览通道的检测键：{@code 设备编码/通道编码}，与后端 channel 参数一致。 */
 const visionKey = computed(() =>
-  previewTarget.value ? `${previewTarget.value.deviceId}/${previewTarget.value.id}` : ''
-)
+  previewTarget.value
+    ? `${previewTarget.value.deviceId}/${previewTarget.value.id}`
+    : ""
+);
 
 /** 开/关当前预览通道的检测。 */
 async function toggleVision() {
-  const key = visionKey.value
-  if (!key) return
+  const key = visionKey.value;
+  if (!key) return;
   if (!playing.value) {
-    ElMessage.warning('请等画面出来后再开启检测')
-    return
+    ElMessage.warning("请等画面出来后再开启检测");
+    return;
   }
-  const ok = await vision.toggle(key, !vision.isOn(key))
-  if (ok) syncVisionWatched()
+  const ok = await vision.toggle(key, !vision.isOn(key));
+  if (ok) syncVisionWatched();
 }
 
 /**
@@ -588,18 +602,18 @@ async function toggleVision() {
  * 此时补一次本地停止即可 —— 两种情况调用方不用区分，也不弹任何选择框。
  */
 async function onAiClick() {
-  const key = visionKey.value
-  if (!key) return
+  const key = visionKey.value;
+  if (!key) return;
   if (!playing.value) {
-    ElMessage.warning('请等画面出来后再开启检测')
-    return
+    ElMessage.warning("请等画面出来后再开启检测");
+    return;
   }
   if (!vision.isOn(key)) {
-    const ok = await vision.toggle(key, true)
-    if (ok) syncVisionWatched()
-    return
+    const ok = await vision.toggle(key, true);
+    if (ok) syncVisionWatched();
+    return;
   }
-  await stopDetection(key)
+  await stopDetection(key);
 }
 
 /**
@@ -609,32 +623,34 @@ async function onAiClick() {
  * @param key 检测键 {@code 设备编码/通道编码}
  */
 async function stopDetection(key) {
-  const channelId = key.includes('/') ? key.substring(key.indexOf('/') + 1) : key
+  const channelId = key.includes("/")
+    ? key.substring(key.indexOf("/") + 1)
+    : key;
   try {
-    const res = await visionApi.removeChannel(channelId)
+    const res = await visionApi.removeChannel(channelId);
     if (!res || !res.removed) {
       // 临时检测：配置里没有这一路，只停本地
-      await vision.toggle(key, false)
+      await vision.toggle(key, false);
     }
-    await vision.refreshStatus()
-    syncVisionWatched()
-    ElMessage.success('已停止检测，重启后也不会自动开启')
+    await vision.refreshStatus();
+    syncVisionWatched();
+    ElMessage.success("已停止检测，重启后也不会自动开启");
   } catch (e) {
-    ElMessage.error(e.message || '停止失败')
+    ElMessage.error(e.message || "停止失败");
   }
 }
 
 /** 只轮「当前预览且已开检测」的那一路；没开检测就不轮，避免无谓请求。 */
 function syncVisionWatched() {
-  const key = visionKey.value
-  vision.setWatched(key && playing.value && vision.isOn(key) ? [key] : [])
+  const key = visionKey.value;
+  vision.setWatched(key && playing.value && vision.isOn(key) ? [key] : []);
 }
 
 /*
  * 播放状态变化要同步检测轮询：画面还没出来时拉检测结果没意义
  * （用户看不到），而刚播起来的通道要立刻开始轮询，否则要等下一次交互才出框。
  */
-watch(playing, () => syncVisionWatched())
+watch(playing, () => syncVisionWatched());
 
 /**
  * 云台面板是否可操作。
@@ -649,61 +665,57 @@ watch(playing, () => syncVisionWatched())
  *
  * <p>现在只在「弹窗没开 / 没有目标通道」时禁用。
  */
-const ptzDisabled = computed(() => !previewTarget.value)
+const ptzDisabled = computed(() => !previewTarget.value);
 
 /**
  * 当前通道是否支持云台（决定弹窗两栏还是单栏）。不支持时整栏不渲染：
  * 只放一个 el-empty 占着 340×609 白块比没有还难看。
  */
-const hasPtz = computed(() => !!previewTarget.value && supportsPtz(previewTarget.value.ptzType))
+const hasPtz = computed(
+  () => !!previewTarget.value && supportsPtz(previewTarget.value.ptzType)
+);
 
 /**
  * 框选图层是否激活。由 PtzPanel 的「框选跟踪」按钮打开，
  * 图层自己框完/取消后通过 `update:active` 关掉。
  */
-const trackActive = ref(false)
+const trackActive = ref(false);
 
 /** 「框选跟踪」按钮：画面上打开拖拽图层。 */
 function beginTrack() {
   if (!playing.value) {
-    ElMessage.warning('请等画面出来后再框选')
-    return
+    ElMessage.warning("请等画面出来后再框选");
+    return;
   }
-  trackActive.value = true
+  trackActive.value = true;
 }
 
-/** 控制栏按钮上的协议名。从 protoOptions 查而不是另存一份，两份不同步会显示错。 */
-const protoShort = computed(() => {
-  const hit = protoOptions.value.find((o) => o.value === proto.value)
-  return hit ? hit.label : proto.value
-})
-
-/**
- * 只列本浏览器真能播的协议：iPhone / iPad Safari 没有 MediaSource，
- * flv.js 起不来，菜单里摆着 WS-FLV / FLV 只会点了黑屏。
- */
-const protoOptions = computed(() => availableProtocols())
-
-const renameDialog = ref(false)
-const renameTarget = ref(null)
-const renameValue = ref('')
+const renameDialog = ref(false);
+const renameTarget = ref(null);
+const renameValue = ref("");
 
 /** 云台类型：0 未知 / 1 球机 / 2 半球 / 3 固定枪机 / 4 遥控枪机，与 gb_channel.ptz_type 一致。 */
-const PTZ_TYPES = { 0: '未知', 1: '球机', 2: '半球', 3: '固定枪机', 4: '遥控枪机' }
+const PTZ_TYPES = {
+  0: "未知",
+  1: "球机",
+  2: "半球",
+  3: "固定枪机",
+  4: "遥控枪机"
+};
 
 function ptzText(row) {
-  return PTZ_TYPES[row.ptzType ?? 0] || '未知'
+  return PTZ_TYPES[row.ptzType ?? 0] || "未知";
 }
 
 /** 命令值形如「通道编码|类型」，因为 el-dropdown 不知道命令来自哪一行。 */
 function handlePtzCommand(cmd) {
-  const sep = cmd.lastIndexOf('|')
-  if (sep < 0) return
-  const channelId = cmd.slice(0, sep)
-  const type = Number(cmd.slice(sep + 1))
-  const row = channels.value.find((c) => c.id === channelId)
-  if (!row) return
-  changePtzType(row, type)
+  const sep = cmd.lastIndexOf("|");
+  if (sep < 0) return;
+  const channelId = cmd.slice(0, sep);
+  const type = Number(cmd.slice(sep + 1));
+  const row = channels.value.find(c => c.id === channelId);
+  if (!row) return;
+  changePtzType(row, type);
 }
 
 /**
@@ -722,7 +734,7 @@ function handlePtzCommand(cmd) {
  * 用户在通道页把类型改成固定枪机即可隐藏。
  */
 function supportsPtz(type) {
-  return type !== 3
+  return type !== 3;
 }
 
 /**
@@ -731,82 +743,73 @@ function supportsPtz(type) {
  * @returns {string} 如「主+子」；无法识别时原样返回
  */
 function streamLabels(list) {
-  const names = { 0: '主', 1: '子', 2: '子2' }
+  const names = { 0: "主", 1: "子", 2: "子2" };
   const parts = String(list)
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean)
-  if (!parts.length) return '—'
-  return parts.map((p) => names[p] || p).join('+')
+    .split(",")
+    .map(s => s.trim())
+    .filter(Boolean);
+  if (!parts.length) return "—";
+  return parts.map(p => names[p] || p).join("+");
 }
 
-const { pager, offset, reset, setTotal, onPageChange, onSizeChange } = usePagination({
-  pageSize: 10,
-  load: () => load()
-})
+const { pager, offset, reset, setTotal, onPageChange, onSizeChange } =
+  usePagination({
+    pageSize: 10,
+    load: () => load()
+  });
 
 async function load() {
-  loading.value = true
+  loading.value = true;
   try {
-    const params = { start: offset.value, limit: pager.size }
-    if (query.q) params.q = query.q
-    if (query.online !== null && query.online !== undefined) params.online = query.online
+    const params = { start: offset.value, limit: pager.size };
+    if (query.q) params.q = query.q;
+    if (query.online !== null && query.online !== undefined)
+      params.online = query.online;
     // 设备筛选（从设备列表「查看通道」跳转而来，或由页面筛选保持）
-    if (query.serial) params.serial = query.serial
-    const data = await deviceApi.channelList(params)
-    channels.value = (data?.channelList || []).map((c) => ({
+    if (query.serial) params.serial = query.serial;
+    const data = await deviceApi.channelList(params);
+    channels.value = (data?.channelList || []).map(c => ({
       ...c,
       // 名称按需编辑的临时状态：_editing 控制是否显示输入框，
       // _savedName 记住后端值用于「值未变则不发请求」与失败回滚
       _editing: false,
-      _savedName: c.customName || '',
-      _draftName: c.customName || ''
-    }))
-    setTotal(data?.channelCount ?? channels.value.length)
+      _savedName: c.customName || "",
+      _draftName: c.customName || ""
+    }));
+    setTotal(data?.channelCount ?? channels.value.length);
   } catch (e) {
-    ElMessage.error(e.message || '加载通道失败')
+    ElMessage.error(e.message || "加载通道失败");
   } finally {
-    loading.value = false
+    loading.value = false;
   }
 }
 
 /** 清除设备筛选（回到全部通道）。 */
 function clearSerialFilter() {
-  query.serial = ''
-  search()
+  query.serial = "";
+  search();
 }
 
 /** 条件变化后回到第一页再查，否则会停在越界页上看到空列表。 */
 function search() {
-  reset()
-  load()
+  reset();
+  load();
 }
 
-async function ensureMediaPort() {
-  if (mediaHttpPort.value) return
-  try {
-    const info = await systemApi.serverinfo()
-    mediaHttpPort.value = info?.mediaHttp
-  } catch (e) {
-    // 忽略
-  }
-}
-
+let previewSeq = 0;
 async function preview(row) {
-  previewTarget.value = row
-  previewDialog.value = true
-  // 用户主动点开一个通道才算新的一轮，重置卡轨重建计数
-  stall.reset()
-  await ensureMediaPort()
-  /*
-   * 先读一次检测总览：弹窗里的按钮要根据「后端这一路是不是本来就在检测」
-   * 决定显示「AI 检测」还是「AI 检测中」。不读的话用户会看到「AI 检测」，
-   * 点一下反而把已经在跑的检测关掉。
-   */
-  await vision.refreshStatus()
-  await sleep(120)
-  await startPlay()
-  syncVisionWatched()
+  const seq = ++previewSeq;
+  player.value?.stop();
+  previewTarget.value = row;
+  previewDialog.value = true;
+  streamChoice.value = "auto";
+  vision.refreshStatus().then(() => {
+    if (seq === previewSeq && previewDialog.value) syncVisionWatched();
+  });
+  await nextTick();
+  if (seq !== previewSeq || !previewDialog.value) return;
+  await startPlay();
+  if (seq === previewSeq) syncVisionWatched();
 }
 
 /**
@@ -817,223 +820,61 @@ async function preview(row) {
  * 不带又会把 window.opener 交给对方页面。真实链接跳转两者都不丢。
  */
 function shareLive(row) {
-  const serial = row.deviceId || row.serial
-  const code = row.id || row.channelId
+  const serial = row.deviceId || row.serial;
+  const code = row.id || row.channelId;
   if (!serial || !code) {
-    ElMessage.error('该通道缺少编码，无法生成分享链接')
-    return
+    ElMessage.error("该通道缺少编码，无法生成分享链接");
+    return;
   }
-  const url = `${window.location.origin}/play?serial=${encodeURIComponent(serial)}&code=${encodeURIComponent(code)}`
-  const a = document.createElement('a')
-  a.href = url
-  a.target = '_blank'
-  a.rel = 'noopener noreferrer'
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
+  const url = `${window.location.origin}/play?serial=${encodeURIComponent(serial)}&code=${encodeURIComponent(code)}`;
+  const a = document.createElement("a");
+  a.href = url;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 }
 
-/**
- * 画面未就绪的自愈：停会话 + 重新点播，单轮最多 2 次。
- *
- * <p>逻辑已抽到 {@link useStreamPlayback}（四个视图共用一份），
- * 差异点只有两个回调：怎么停会话、怎么重新点播。
- */
-const stall = useStreamPlayback({
-  stopSession: () => streamApi.stop({
-    serial: previewTarget.value?.deviceId,
-    code: previewTarget.value?.id
-  }),
-  replay: () => startPlay(),
-  onRebuilding: () => ElMessage.warning('画面未就绪，正在重新拉流…')
-})
-
-async function startPlay() {
-  const row = previewTarget.value
-  if (!row) return
-  const streamId = `${row.deviceId}/${row.id}`
-  let info = null
-  try {
-    // 点播响应已包含全部播放地址
-    info = await streamApi.start({
+function startPlay(proto) {
+  const row = previewTarget.value;
+  if (!row || !previewDialog.value) return;
+  return player.value?.playChannel(
+    {
       serial: row.deviceId,
       code: row.id,
       streamnumber: streamParam()
-    })
-  } catch (e) {
-    try {
-      info = await streamApi.info(streamId, true)
-    } catch (e2) {
-      ElMessage.error(e.message || '点播失败')
-      return
-    }
-  }
-  // 会话已建立，同步到行上，让操作列「停止」立刻出现。
-  // 不写这一行，设备已在推流但列表没有停止入口（数据不轮询），只能去预览页找
-  row.streamId = streamId
-  const urls = resolvePlayUrls(info, mediaHttpPort.value)
-  if (!hasPlayUrl(proto.value, urls)) {
-    ElMessage.error('未获取到播放地址')
-    return
-  }
-  await player.play(streamId, urls, {
-    // 手机端固定 WebRTC：FLV 没有可用 MSE，HLS 延迟 6s+ 且非 Safari 解不了 G.711，
-    // 给三个选项只会让用户点到必然失败的那个
-    proto: isMobileClient() ? LIVE_DEFAULT_PROTOCOL : proto.value,
-    // 「播放协议」按钮仅桌面端提供。放控制栏是因为页脚/画面右上角都试过：
-    // 浮层会盖住画面，且与弹窗 header 争层级（实测点不到）
-    controlButtons: isMobileClient()
-      ? null
-      : [
-          { id: 'proto', title: '播放协议', text: protoShort.value },
-          // 只在真能切码流时才显示：国标 2016 版设备不认 SSRC 码流编号，
-          // 给了选项也只会推主码流，用户切了看不出变化
-          ...(hasStreamSwitch.value
-            ? [{ id: 'stream', title: '码流（主/子）', text: streamShort.value }]
-            : [])
-        ],
-    onControlButton: onPlayerControlButton,
-    // 浏览器放不了所选协议时引擎会自动降级；同步回 proto 并提示，
-    // 否则按钮写着 FLV 画面却是 WebRTC，用户下次还会再选一遍
-    onProtoChange: (used, wanted) => {
-      proto.value = used
-      if (wanted && wanted !== used) {
-        const hit = protoOptions.value.find((o) => o.value === used)
-        ElMessage.warning(`当前浏览器不支持该协议，已自动切换到「${hit ? hit.label : used}」`)
-      }
     },
-    // 通了但始终没视频轨时，重建整路流（见 useStreamPlayback 的说明）
-    onStall: () => stall.handleStall(),
-    // 稳定播放 10 秒后归还重建预算，否则两次无关故障就会把预算永久吃光
-    onStable: () => stall.refund()
-  })
-  syncProtoLabel()
-  syncStreamLabel()
+    {
+      proto,
+      onStarted: id => {
+        row.streamId = id;
+      }
+    }
+  );
 }
-
-/* ---------------- 控制栏按钮 ---------------- */
-
-/**
- * 协议菜单是否展开。用 el-popover 虚拟触发：按钮是引擎直接用 DOM 建的，
- * 拿不到组件实例，只能把它当锚点元素传给 popover。
- */
-const protoMenuVisible = ref(false)
-const protoAnchorEl = ref(null)
-
-/** 码流菜单（与协议菜单同一套做法）。 */
-const streamMenuVisible = ref(false)
-const streamAnchorEl = ref(null)
-
-/**
- * 只负责把锚点交给 popover，是否展开由 el-popover 自己管：virtual-triggering
- * 会在锚点元素上挂 click 自行 toggle。若这里再写 visible = true，第二次点击会
- * 变成「它 toggle 成 false、我又设回 true」，菜单关不掉。
- * 例外是第一次拿到锚点那次点击 —— 监听要等重新渲染才挂上，得手动打开一次。
- */
-function onPlayerControlButton(id, el) {
-  if (id === 'proto') {
-    if (protoAnchorEl.value === el) return
-    protoAnchorEl.value = el
-    protoMenuVisible.value = true
-    return
-  }
-  if (id === 'stream') {
-    if (streamAnchorEl.value === el) return
-    streamAnchorEl.value = el
-    streamMenuVisible.value = true
-  }
-}
-
-/**
- * 把协议文案同步到控制栏按钮。不能只靠 watch：切协议实际是重新 play 一次，
- * 新引擎的按钮文案取自上一次 play 存的 opts（已旧），而 watch 触发时引擎还没建好。
- */
-function syncProtoLabel() {
-  player.setControlButtonText('proto', protoShort.value)
-}
-
-/** 协议文案变化时同步到控制栏按钮上（自动兜底时也会走到）。 */
-watch(protoShort, syncProtoLabel)
-
-/** 码流名（控制栏按钮文案）。 */
-const streamShort = computed(() => {
-  const hit = STREAM_OPTIONS.find((o) => o.value === streamChoice.value)
-  return hit ? hit.label : streamChoice.value
-})
-
-/** 把码流文案同步到控制栏按钮。理由同 syncProtoLabel：重新 play 会重建按钮。 */
-function syncStreamLabel() {
-  if (!hasStreamSwitch.value) return
-  player.setControlButtonText('stream', streamShort.value)
-}
-
-watch(streamShort, syncStreamLabel)
 
 /**
  * 切换码流。
  *
- * <p>必须重建流而不是只改参数：码流编号在国标里是 INVITE 时写进 SSRC 的，
+ * <p>必须重建流而不是只改参数：国标在 INVITE 时协商码流编号，
  * 在大华里是 RTSP 地址的 {@code subtype}，两者都无法在会话中途改。
  * 先 stop 再 startPlay，避免旧会话被复用（复用会把子码流当主码流一直播下去）。
  */
 async function switchStreamTo(next) {
-  streamMenuVisible.value = false
-  if (!hasStreamSwitch.value) return
-  if (!next || next === streamChoice.value) return
-  streamChoice.value = next
-  const row = previewTarget.value
-  if (!row) return
-  // 未在播放时只记住选择，下次点播按它走
-  if (!playing.value) return
+  if (!hasStreamSwitch.value || !next || next === streamChoice.value) return;
+  const row = previewTarget.value;
+  if (!row || !previewDialog.value) return;
+  const seq = ++previewSeq;
+  const proto = player.value?.protocol;
+  streamChoice.value = next;
+  player.value?.stop();
   try {
-    await streamApi.stop({ serial: row.deviceId, code: row.id })
-  } catch (e) {
-    // 会话可能已被空闲巡检关掉，继续重播即可
+    await streamApi.stop({ serial: row.deviceId, code: row.id });
+  } catch {
+    // 设备可能已主动结束会话，继续发起新的点播。
   }
-  if (!previewDialog.value) return
-  await startPlay()
-}
-
-/**
- * 切换播放方式（ws-flv ↔ WebRTC）。拿不到播放地址时要重新点播，不能直接
- * switchProtocol：stop() 断开旧通路后 ZLM 读者数归零，45 秒空闲巡检可能刚好
- * 关流，再查 stream/info 就是 400；switchProtocol 拿到空地址只会把状态置成
- * 「缺少播放地址」停在那里。
- */
-async function switchProto(next) {
-  const row = previewTarget.value
-  if (!row) return
-  if (!playing.value) {
-    // 未在播放时只记住选择，下次点播按它走
-    proto.value = next || proto.value
-    return
-  }
-  const streamId = `${row.deviceId}/${row.id}`
-  let urls = null
-  try {
-    const info = await streamApi.info(streamId, true)
-    urls = resolvePlayUrls(info, mediaHttpPort.value)
-  } catch (e) {
-    // 流可能已被空闲巡检关闭，下面重新点播
-  }
-  if (!urls || !hasPlayUrl(next || proto.value, urls)) {
-    await startPlay()
-    syncProtoLabel()
-    return
-  }
-  await player.switchProtocol(next || proto.value, urls)
-  syncProtoLabel()
-}
-
-/**
- * 先写回 proto 再调 switchProto：后者两条路径都读 proto（未播时只记住选择，
- * 已播时作为目标协议）。选中当前项时直接关菜单，避免白白断流重连。
- */
-function switchProtoTo(next) {
-  protoMenuVisible.value = false
-  if (!next || next === proto.value) return
-  proto.value = next
-  switchProto(next)
+  if (seq === previewSeq && previewDialog.value) await startPlay(proto);
 }
 
 /**
@@ -1042,21 +883,20 @@ function switchProtoTo(next) {
  * 清 previewTarget 放到 onPreviewClosed，否则标题会在关闭动画中先变空串、闪一下。
  */
 function closePreview() {
-  previewDialog.value = false
+  previewDialog.value = false;
   // 关窗时框选图层必须一起退掉，否则下次打开弹窗它会保持着激活状态
-  trackActive.value = false
+  trackActive.value = false;
   // 停掉检测轮询：画面已经看不到了，继续拉检测结果是纯浪费
-  vision.setWatched([])
+  vision.setWatched([]);
   // 立即断流：不要等 300ms 的关闭动画，让 ZLM 早点释放这路拉流
-  // 先退掉「CSS 全屏」兜底（切协议重建播放器时可能用上），否则它固定覆盖整屏
-  player.exitCssFullscreen()
-  player.stop()
+  ++previewSeq;
+  player.value?.stop();
 }
 
 /** 弹窗完全关闭（动画结束、DOM 销毁后）再清数据。 */
 function onPreviewClosed() {
   // stop 已在 @close 里做过（幂等），这里只清掉标题依赖的数据
-  previewTarget.value = null
+  if (!previewDialog.value) previewTarget.value = null;
 }
 
 /**
@@ -1064,198 +904,218 @@ function onPreviewClosed() {
  * 后端在目录同步时「设备报 0 不覆盖」，所以这里改的值不会被下次注册冲回未知。
  */
 async function changePtzType(row, type) {
-  const previous = row.ptzType
-  ptzPending.add(row.id)
+  const previous = row.ptzType;
+  ptzPending.add(row.id);
   try {
     await deviceApi.setChannelPtzType({
       serial: row.deviceId,
       code: row.id,
       ptz_type: type
-    })
-    row.ptzType = type
-    ElMessage.success(`云台类型已改为「${PTZ_TYPES[type] ?? type}」`)
+    });
+    row.ptzType = type;
+    ElMessage.success(`云台类型已改为「${PTZ_TYPES[type] ?? type}」`);
   } catch (e) {
-    row.ptzType = previous
-    ElMessage.error(e.message || '修改失败')
+    row.ptzType = previous;
+    ElMessage.error(e.message || "修改失败");
   } finally {
-    ptzPending.delete(row.id)
+    ptzPending.delete(row.id);
   }
 }
 
 async function toggleCloudRecord(row, enable) {
   // v-model 已先行改值：失败时必须回滚，否则开关状态与后端不一致
-  recordPending.add(row.id)
+  recordPending.add(row.id);
   try {
     // 参数名必须是 cloudrecord（后端 @RequestParam Boolean cloudrecord），传 enable 会被忽略
-    await deviceApi.setChannelCloudRecord({ serial: row.deviceId, code: row.id, cloudrecord: enable })
+    await deviceApi.setChannelCloudRecord({
+      serial: row.deviceId,
+      code: row.id,
+      cloudrecord: enable
+    });
     // 后端开云端录像会自动关掉「按需直播」，这里必须同步本地状态，
     // 否则界面显示两个都开、库里是按需=关，只能刷新页面才对得上
-    const turnedOffOnDemand = enable && row.ondemand
+    const turnedOffOnDemand = enable && row.ondemand;
     if (turnedOffOnDemand) {
-      row.ondemand = false
+      row.ondemand = false;
     }
-    ElMessage.success(turnedOffOnDemand
-      ? '已开启云端录像，同时关闭按需直播（两者互斥）'
-      : (enable ? '已开启云端录像' : '已关闭云端录像'))
+    ElMessage.success(
+      turnedOffOnDemand
+        ? "已开启云端录像，同时关闭按需直播（两者互斥）"
+        : enable
+          ? "已开启云端录像"
+          : "已关闭云端录像"
+    );
   } catch (e) {
-    row.cloudRecord = !enable
-    ElMessage.error(e.message || '操作失败')
+    row.cloudRecord = !enable;
+    ElMessage.error(e.message || "操作失败");
   } finally {
-    recordPending.delete(row.id)
+    recordPending.delete(row.id);
   }
 }
 
 function openRename(row) {
-  renameTarget.value = row
-  renameValue.value = row.customName || ''
-  renameDialog.value = true
+  renameTarget.value = row;
+  renameValue.value = row.customName || "";
+  renameDialog.value = true;
 }
 
 async function doRename() {
-  const row = renameTarget.value
-  if (!row) return
+  const row = renameTarget.value;
+  if (!row) return;
   try {
-    await deviceApi.setChannelName({ serial: row.deviceId, code: row.id, name: renameValue.value })
-    row.customName = renameValue.value
-    renameDialog.value = false
-    ElMessage.success('已保存')
+    await deviceApi.setChannelName({
+      serial: row.deviceId,
+      code: row.id,
+      name: renameValue.value
+    });
+    row.customName = renameValue.value;
+    renameDialog.value = false;
+    ElMessage.success("已保存");
   } catch (e) {
-    ElMessage.error(e.message || '保存失败')
+    ElMessage.error(e.message || "保存失败");
   }
 }
 
 /* ---------------- 名称按需编辑 ---------------- */
 
 function startNameEdit(row) {
-  if (row._editing) return
-  row._editing = true
-  row._draftName = row.customName || ''
+  if (row._editing) return;
+  row._editing = true;
+  row._draftName = row.customName || "";
   // 自动聚焦，Enter/Esc 才作用在输入框上（否则键盘事件落在页面里）
   nextTick(() => {
-    const input = document.getElementById(nameInputId(row))
-    input?.focus()
-    input?.select()
-  })
+    const input = document.getElementById(nameInputId(row));
+    input?.focus();
+    input?.select();
+  });
 }
 
 /** 名称输入框的 DOM id：通道编码跨设备可重复，必须带上设备编码。 */
 function nameInputId(row) {
-  return `ch-name-${row.deviceId}-${row.id}`
+  return `ch-name-${row.deviceId}-${row.id}`;
 }
 
 function cancelName(row) {
-  row.customName = row._draftName || ''
-  row._editing = false
+  row.customName = row._draftName || "";
+  row._editing = false;
 }
 
 /** 保存名称；值未变化时不发请求。 */
 async function saveName(row) {
-  if (!row._editing) return
-  row._editing = false
-  const next = (row.customName || '').trim()
-  if (next === (row._savedName || '')) return
-  const previous = row._savedName || ''
-  row._savedName = next
+  if (!row._editing) return;
+  row._editing = false;
+  const next = (row.customName || "").trim();
+  if (next === (row._savedName || "")) return;
+  const previous = row._savedName || "";
+  row._savedName = next;
   try {
-    await deviceApi.setChannelName({ serial: row.deviceId, code: row.id, name: next })
-    ElMessage.success('名称已保存')
+    await deviceApi.setChannelName({
+      serial: row.deviceId,
+      code: row.id,
+      name: next
+    });
+    ElMessage.success("名称已保存");
   } catch (e) {
-    row.customName = previous
-    row._savedName = previous
-    ElMessage.error(e.message || '保存失败')
+    row.customName = previous;
+    row._savedName = previous;
+    ElMessage.error(e.message || "保存失败");
   }
 }
 
 function positionText(row) {
-  const lon = row.longitude
-  const lat = row.latitude
-  const hasLon = lon !== null && lon !== undefined && Number(lon) !== 0
-  const hasLat = lat !== null && lat !== undefined && Number(lat) !== 0
-  if (!hasLon && !hasLat) return '—'
+  const lon = row.longitude;
+  const lat = row.latitude;
+  const hasLon = lon !== null && lon !== undefined && Number(lon) !== 0;
+  const hasLat = lat !== null && lat !== undefined && Number(lat) !== 0;
+  if (!hasLon && !hasLat) return "—";
   // 4 位小数（约 1 米精度），再长就塞不进列宽了
-  return `${hasLon ? Number(lon).toFixed(4) : '-'},${hasLat ? Number(lat).toFixed(4) : '-'}`
+  return `${hasLon ? Number(lon).toFixed(4) : "-"},${hasLat ? Number(lat).toFixed(4) : "-"}`;
 }
 
 function openPosition(row) {
-  positionTarget.value = row
-  positionLon.value = row.longitude ?? ''
-  positionLat.value = row.latitude ?? ''
-  positionDialog.value = true
+  positionTarget.value = row;
+  positionLon.value = row.longitude ?? "";
+  positionLat.value = row.latitude ?? "";
+  positionDialog.value = true;
 }
 
 async function savePosition() {
-  const row = positionTarget.value
-  if (!row) return
-  const lon = Number(positionLon.value)
-  const lat = Number(positionLat.value)
+  const row = positionTarget.value;
+  if (!row) return;
+  const lon = Number(positionLon.value);
+  const lat = Number(positionLat.value);
   if (!Number.isFinite(lon) || !Number.isFinite(lat)) {
-    ElMessage.warning('经纬度必须是数字')
-    return
+    ElMessage.warning("经纬度必须是数字");
+    return;
   }
-  positionSaving.value = true
+  positionSaving.value = true;
   try {
     await deviceApi.setChannelPosition({
       serial: row.deviceId,
       code: row.id,
       longitude: lon,
       latitude: lat
-    })
-    row.longitude = lon
-    row.latitude = lat
-    positionDialog.value = false
-    ElMessage.success('位置已保存')
+    });
+    row.longitude = lon;
+    row.latitude = lat;
+    positionDialog.value = false;
+    ElMessage.success("位置已保存");
   } catch (e) {
-    ElMessage.error(e.message || '保存失败')
+    ElMessage.error(e.message || "保存失败");
   } finally {
-    positionSaving.value = false
+    positionSaving.value = false;
   }
 }
 
 async function toggleOndemand(row, enable) {
-  ondemandPending.add(row.id)
+  ondemandPending.add(row.id);
   try {
     await deviceApi.setChannelOnDemand({
       serial: row.deviceId,
       code: row.id,
       ondemand: enable
-    })
+    });
     // 互斥：开按需会被后端连带关掉云端录像
-    const turnedOffRecord = enable && row.cloudRecord
+    const turnedOffRecord = enable && row.cloudRecord;
     if (turnedOffRecord) {
-      row.cloudRecord = false
+      row.cloudRecord = false;
     }
-    ElMessage.success(turnedOffRecord
-      ? '已开启按需直播，同时关闭云端录像（两者互斥）'
-      : (enable ? '已开启按需直播' : '已关闭按需直播'))
+    ElMessage.success(
+      turnedOffRecord
+        ? "已开启按需直播，同时关闭云端录像（两者互斥）"
+        : enable
+          ? "已开启按需直播"
+          : "已关闭按需直播"
+    );
   } catch (e) {
-    row.ondemand = !enable
-    ElMessage.error(e.message || '操作失败')
+    row.ondemand = !enable;
+    ElMessage.error(e.message || "操作失败");
   } finally {
-    ondemandPending.delete(row.id)
+    ondemandPending.delete(row.id);
   }
 }
 
 async function stopStream(row) {
   try {
-    const res = await streamApi.stop({ serial: row.deviceId, code: row.id })
+    const res = await streamApi.stop({ serial: row.deviceId, code: row.id });
     // 无论后端有没有真停掉会话，本行都不该再显示「停止」：ok=false 表示本来
     // 就没有会话（可能被 45 秒空闲巡检关了，而列表不轮询，本地还以为在推流）
-    row.streamId = null
+    row.streamId = null;
     if (res?.ok === false) {
-      ElMessage.info('该通道当前没有推流')
+      ElMessage.info("该通道当前没有推流");
     } else {
-      ElMessage.success('已停止推流')
+      ElMessage.success("已停止推流");
     }
   } catch (e) {
-    ElMessage.error(e.message || '停止失败')
+    ElMessage.error(e.message || "停止失败");
   }
 }
 
 function openDeviceRecord(row) {
   router.push({
-    path: '/playback',
+    path: "/playback",
     query: { serial: row.deviceId, code: row.id }
-  })
+  });
 }
 
 function openDeviceDetail(row) {
@@ -1264,24 +1124,19 @@ function openDeviceDetail(row) {
     id: row.deviceId,
     name: row.deviceName,
     customName: row.deviceCustomName,
-    status: row.deviceOnline ? 'ON' : 'OFF',
+    status: row.deviceOnline ? "ON" : "OFF",
     endpoint: row.endpoint,
     streamIndex: row.streamIndex
-  }
-  detailVisible.value = true
-}
-
-function sleep(ms) {
-  return new Promise((r) => setTimeout(r, ms))
+  };
+  detailVisible.value = true;
 }
 
 onMounted(() => {
   // 支持 /channels?serial=<设备编码> 直接带筛选进入（设备列表「查看通道」入口）
-  const serial = String(route.query.serial || '').trim()
-  if (serial) query.serial = serial
-  load()
-})
-onUnmounted(() => player.stop())
+  const serial = String(route.query.serial || "").trim();
+  if (serial) query.serial = serial;
+  load();
+});
 </script>
 
 <style scoped>
@@ -1567,7 +1422,7 @@ onUnmounted(() => player.stop())
 }
 
 /*
- * 状态角标叠在画面左上角。xgplayer 控制栏在底部，左上角是空白区，
+ * 状态角标叠在画面左上角。播放器控制栏在底部，左上角是空白区，
  * 不会与按钮抢位置；pointer-events:none 保证不拦截点击 / 双击全屏。
  */
 .video-state {
@@ -1616,7 +1471,9 @@ onUnmounted(() => player.stop())
   font-size: var(--fs-xs);
   line-height: 1.5;
   cursor: pointer;
-  transition: background 0.16s, border-color 0.16s;
+  transition:
+    background 0.16s,
+    border-color 0.16s;
 }
 
 .video-ai-btn:hover:not(:disabled) {
@@ -1709,42 +1566,5 @@ onUnmounted(() => player.stop())
  */
 .preview-dialog.is-video-only {
   width: min(calc((100vh - 210px) * 16 / 9 + 76px), 96vw) !important;
-}
-
-/*
- * 协议菜单（el-popover 内容）。必须写在非 scoped 块：popper teleport 到 body，
- * 没有 data-v 标记。用 popper-class 限定作用域，不影响其它弹层。
- */
-.preview-proto-menu .proto-menu {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: -4px -8px;
-}
-
-.preview-proto-menu .proto-menu-item {
-  display: block;
-  width: 100%;
-  padding: 7px 12px;
-  font-family: inherit;
-  font-size: 13px;
-  color: var(--text-primary);
-  text-align: left;
-  background: transparent;
-  border: 0;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: background-color 0.12s, color 0.12s;
-}
-
-.preview-proto-menu .proto-menu-item:hover {
-  color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
-}
-
-/* 当前项：加粗 + 品牌色，一眼看出现在用的是哪一档 */
-.preview-proto-menu .proto-menu-item.is-current {
-  color: var(--el-color-primary);
-  font-weight: 600;
 }
 </style>

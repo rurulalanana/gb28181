@@ -5,15 +5,19 @@
   -->
   <div class="page is-fill">
     <el-card shadow="never">
-      <div class="box-title">
-        云端录像({{ channelName }})-列表视图
-      </div>
+      <div class="box-title">云端录像({{ channelName }})-列表视图</div>
 
       <div class="filter-bar">
         <el-button size="small" @click="goBack">
           <el-icon><ArrowLeft /></el-icon> 返回
         </el-button>
-        <el-button size="small" type="danger" plain :disabled="!records.length" @click="removeDaily">
+        <el-button
+          size="small"
+          type="danger"
+          plain
+          :disabled="!records.length"
+          @click="removeDaily"
+        >
           <el-icon><Delete /></el-icon> 删除当天
         </el-button>
         <span class="filter-bar-spacer" />
@@ -29,7 +33,10 @@
           :disabled-date="cellDisabled"
         >
           <template #default="cell">
-            <div class="cal-cell" :class="{ 'has-record': cellHasRecord(cell) }">
+            <div
+              class="cal-cell"
+              :class="{ 'has-record': cellHasRecord(cell) }"
+            >
               {{ cell.text }}
             </div>
           </template>
@@ -47,28 +54,62 @@
         stripe
         class="list-table"
       >
-        <el-table-column prop="startAt" label="开始时间" min-width="180" sortable>
-          <template #default="{ row }"><span class="mono">{{ fmtCompactTs(row.startAt) }}</span></template>
+        <el-table-column
+          prop="startAt"
+          label="开始时间"
+          min-width="180"
+          sortable
+        >
+          <template #default="{ row }"
+            ><span class="mono">{{ fmtCompactTs(row.startAt) }}</span></template
+          >
         </el-table-column>
-        <el-table-column prop="endTime" label="结束时间" min-width="180" sortable>
-          <template #default="{ row }"><span class="mono">{{ fmtCompactTs(row.endTime) }}</span></template>
+        <el-table-column
+          prop="endTime"
+          label="结束时间"
+          min-width="180"
+          sortable
+        >
+          <template #default="{ row }"
+            ><span class="mono">{{ fmtCompactTs(row.endTime) }}</span></template
+          >
         </el-table-column>
-        <el-table-column prop="duration" label="录像时长" width="120" align="center" sortable>
+        <el-table-column
+          prop="duration"
+          label="录像时长"
+          width="120"
+          align="center"
+          sortable
+        >
           <template #default="{ row }">{{ fmtDuration(row) }}</template>
         </el-table-column>
-        <el-table-column prop="fileSize" label="收流大小" width="120" align="center" sortable>
+        <el-table-column
+          prop="fileSize"
+          label="收流大小"
+          width="120"
+          align="center"
+          sortable
+        >
           <template #default="{ row }">{{ formatSize(row.fileSize) }}</template>
         </el-table-column>
         <el-table-column label="存储" width="100" align="center">
           <template #default="{ row }">
-            <el-tag :type="row.storageType === 'OSS' ? 'success' : 'info'" size="small" effect="plain">
-              {{ row.storageType === 'OSS' ? '对象存储' : '本地' }}
+            <el-tag
+              :type="row.storageType === 'OSS' ? 'success' : 'info'"
+              size="small"
+              effect="plain"
+            >
+              {{ row.storageType === "OSS" ? "对象存储" : "本地" }}
             </el-tag>
           </template>
         </el-table-column>
         <el-table-column label="上传状态" width="100" align="center">
           <template #default="{ row }">
-            <el-tag :type="uploadColor(row.uploadState)" size="small" effect="light">
+            <el-tag
+              :type="uploadColor(row.uploadState)"
+              size="small"
+              effect="light"
+            >
               {{ uploadText(row.uploadState) }}
             </el-tag>
           </template>
@@ -77,7 +118,9 @@
           <template #default="{ row }">
             <el-icon
               :size="18"
-              :color="row.important ? 'var(--warning-500)' : 'var(--text-tertiary)'"
+              :color="
+                row.important ? 'var(--warning-500)' : 'var(--text-tertiary)'
+              "
               :class="canMark ? 'star' : ''"
               @click="canMark && toggleImportant(row)"
             >
@@ -104,7 +147,12 @@
             >
               <el-icon><Download /></el-icon> 下载
             </el-button>
-            <el-button v-if="canDelete" link type="danger" @click="removeOne(row)">
+            <el-button
+              v-if="canDelete"
+              link
+              type="danger"
+              @click="removeOne(row)"
+            >
               <el-icon><Delete /></el-icon> 删除
             </el-button>
           </template>
@@ -135,13 +183,20 @@
       destroy-on-close
       append-to-body
       class="record-player-dialog"
-      @closed="onPlayerClosed"
+      @close="onPlayerClosed"
     >
       <div class="video-box">
-        <div ref="dialogVideoContainer" class="video-container" />
+        <MediaPlayer
+          ref="recordPlayer"
+          :record="playingRecord"
+          class="video-container"
+          @fatal="msg => ElMessage.error(msg)"
+        />
       </div>
       <div class="player-bar">
-        <span class="mono">{{ playingRecord ? fmtCompactTs(playingRecord.startAt) : '' }}</span>
+        <span class="mono">{{
+          playingRecord ? fmtCompactTs(playingRecord.startAt) : ""
+        }}</span>
         <span v-if="playingRecord?.endTime" class="text-dim">
           至 {{ fmtCompactTs(playingRecord.endTime) }}
         </span>
@@ -161,15 +216,16 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import { confirmAction } from '@biz/utils/confirm'
-import { cloudRecordApi } from '@biz/api'
-import { useAuthStore } from '@biz/stores/auth'
-import { useFillTableRows } from '@biz/composables/useFillTableRows'
-import { usePagination } from '@biz/composables/usePagination'
-import { useLivePlayer } from '@biz/composables/useLivePlayer'
+import { computed, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { ElMessage } from "element-plus";
+import { confirmAction } from "@biz/utils/confirm";
+import { cloudRecordApi } from "@biz/api";
+import { useAuthStore } from "@biz/stores/auth";
+import { useFillTableRows } from "@biz/composables/useFillTableRows";
+import { usePagination } from "@biz/composables/usePagination";
+import MediaPlayer from "@biz/components/MediaPlayer.vue";
+import { usePlayerStateType } from "@biz/composables/usePlayerState";
 import {
   canDownloadRecord,
   downloadRecord,
@@ -182,170 +238,157 @@ import {
   todayString,
   uploadColor,
   uploadText
-} from '@biz/utils/cloudRecord'
-import TablePager from '@biz/components/TablePager.vue'
+} from "@biz/utils/cloudRecord";
+import TablePager from "@biz/components/TablePager.vue";
 
-const route = useRoute()
-const router = useRouter()
-const auth = useAuthStore()
+const route = useRoute();
+const router = useRouter();
+const auth = useAuthStore();
 
 /** 重要标记：可撤销，cloud:write 即可。 */
-const canWrite = computed(() => auth.can('cloud:write'))
-const canMark = computed(() => auth.can('cloud:mark'))
+const canWrite = computed(() => auth.can("cloud:write"));
+const canMark = computed(() => auth.can("cloud:mark"));
 /** 删除录像：不可恢复，cloud:delete。 */
-const canDelete = computed(() => auth.can('cloud:delete'))
+const canDelete = computed(() => auth.can("cloud:delete"));
 
-const records = ref([])
-const monthFlags = ref('')
-const channelName = ref('')
-const loading = ref(false)
+const records = ref([]);
+const monthFlags = ref("");
+const channelName = ref("");
+const loading = ref(false);
 
-const tableRef = ref(null)
+const tableRef = ref(null);
 
 /**
  * 前端分页：queryDaily 一次返回当天全部录像段（一天也就二三十段），
  * 不用向后端要分页参数。
  */
-const { pager, setTotal, onPageChange, onSizeChange } = usePagination({ pageSize: 10 })
+const { pager, setTotal, onPageChange, onSizeChange } = usePagination({
+  pageSize: 10
+});
 
 const pagedRecords = computed(() => {
-  const start = (pager.page - 1) * pager.size
-  return records.value.slice(start, start + pager.size)
-})
+  const start = (pager.page - 1) * pager.size;
+  return records.value.slice(start, start + pager.size);
+});
 
-useFillTableRows(tableRef, () => pagedRecords.value.length)
+useFillTableRows(tableRef, () => pagedRecords.value.length);
 
-const serial = computed(() => String(route.query.serial || ''))
-const code = computed(() => String(route.query.code || ''))
+const serial = computed(() => String(route.query.serial || ""));
+const code = computed(() => String(route.query.code || ""));
 
-const period = ref(String(route.query.period || todayString()))
+const period = ref(String(route.query.period || todayString()));
 
 /** 当前 monthFlags 对应的月份（YYYYMM），用于判断是否需要重新拉标记。 */
-const loadedMonth = ref('')
+const loadedMonth = ref("");
 /** 当前 monthFlags 对应的月份（YYYY-MM），日历高亮/禁用时比对用。 */
-const flagsMonth = ref('')
+const flagsMonth = ref("");
 
-const recordDaySet = computed(() => new Set(recordDaysOf(monthFlags.value)))
+const recordDaySet = computed(() => new Set(recordDaysOf(monthFlags.value)));
 
-const cellHasRecord = (cell) => isRecordDay(cell, flagsMonth.value, recordDaySet.value)
-const cellDisabled = (date) => isDisabledDate(date, flagsMonth.value, recordDaySet.value)
+const cellHasRecord = cell =>
+  isRecordDay(cell, flagsMonth.value, recordDaySet.value);
+const cellDisabled = date =>
+  isDisabledDate(date, flagsMonth.value, recordDaySet.value);
 
 watch(period, async (value, old) => {
-  if (!value || value === old) return
-  const month = value.slice(0, 7).replace('-', '')
+  if (!value || value === old) return;
+  const month = value.slice(0, 7).replace("-", "");
   if (month !== loadedMonth.value) {
-    await loadMonthFlags()
+    await loadMonthFlags();
   }
-  await loadDaily()
-})
+  await loadDaily();
+});
 
 async function loadDaily() {
   if (!serial.value || !code.value) {
-    ElMessage.warning('缺少通道参数')
-    return
+    ElMessage.warning("缺少通道参数");
+    return;
   }
-  loading.value = true
+  loading.value = true;
   try {
     const data = await cloudRecordApi.queryDaily({
       serial: serial.value,
       code: code.value,
-      period: period.value.replace(/-/g, '')
-    })
-    records.value = data?.list || []
-    setTotal(records.value.length)
-    if (data?.name) channelName.value = data.name
+      period: period.value.replace(/-/g, "")
+    });
+    records.value = data?.list || [];
+    setTotal(records.value.length);
+    if (data?.name) channelName.value = data.name;
   } catch (e) {
-    ElMessage.error(e.message || '查询失败')
+    ElMessage.error(e.message || "查询失败");
   } finally {
-    loading.value = false
+    loading.value = false;
   }
 }
 
 async function loadMonthFlags() {
-  if (!serial.value || !code.value) return
-  const month = period.value.slice(0, 7).replace('-', '')
-  loadedMonth.value = month
-  flagsMonth.value = period.value.slice(0, 7)
+  if (!serial.value || !code.value) return;
+  const month = period.value.slice(0, 7).replace("-", "");
+  loadedMonth.value = month;
+  flagsMonth.value = period.value.slice(0, 7);
   try {
-    const data = await cloudRecordApi.queryMonthly({ serial: serial.value, code: code.value, period: month })
-    monthFlags.value = data?.flag || ''
+    const data = await cloudRecordApi.queryMonthly({
+      serial: serial.value,
+      code: code.value,
+      period: month
+    });
+    monthFlags.value = data?.flag || "";
   } catch (e) {
-    monthFlags.value = ''
+    monthFlags.value = "";
   }
 }
 
 /** 录像时长：优先用 duration（秒），否则按起止时间算。 */
 function fmtDuration(row) {
-  let secs = row.duration
+  let secs = row.duration;
   if (secs == null && row.startAt && row.endTime) {
-    const s = parseCompactTs(row.startAt)
-    const e = parseCompactTs(row.endTime)
-    if (s && e && e > s) secs = Math.round((e - s) / 1000)
+    const s = parseCompactTs(row.startAt);
+    const e = parseCompactTs(row.endTime);
+    if (s && e && e > s) secs = Math.round((e - s) / 1000);
   }
-  if (secs == null) return '—'
-  const h = Math.floor(secs / 3600)
-  const m = Math.floor((secs % 3600) / 60)
-  const s = secs % 60
-  if (h) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
-  return `${m}:${String(s).padStart(2, '0')}`
+  if (secs == null) return "—";
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const s = secs % 60;
+  if (h)
+    return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-const playerVisible = ref(false)
-const playingRecord = ref(null)
-/** 播放器挂载容器（弹窗内，dialog 打开后才有 DOM）。 */
-const dialogVideoContainer = ref(null)
+const playerVisible = ref(false);
+const playingRecord = ref(null);
 
 const playerTitle = computed(() => {
-  const r = playingRecord.value
+  const r = playingRecord.value;
   if (!r) {
-    return '录像回放'
+    return "录像回放";
   }
-  const span = r.endTime ? `${fmtCompactTs(r.startAt)} 至 ${fmtCompactTs(r.endTime)}` : fmtCompactTs(r.startAt)
-  return `${channelName.value || '录像回放'} · ${span}`
-})
+  const span = r.endTime
+    ? `${fmtCompactTs(r.startAt)} 至 ${fmtCompactTs(r.endTime)}`
+    : fmtCompactTs(r.startAt);
+  return `${channelName.value || "录像回放"} · ${span}`;
+});
 
-const playState = computed(() => recordPlayer.state.value)
-const playStateType = computed(() => {
-  if (playState.value === '播放中') return 'success'
-  if (playState.value === '播放异常') return 'danger'
-  return 'info'
-})
+const recordPlayer = ref(null);
+const playState = computed(() => recordPlayer.value?.state || "未开始");
+const playStateType = usePlayerStateType(playState);
 
-/** 播放器与实时预览同源（LivePlayer）：云端录像是标准 mp4，走官方点播通路（live=false，带进度条）。 */
-const recordPlayer = useLivePlayer(dialogVideoContainer, {
-  onFatal: (msg) => ElMessage.error('播放失败：' + msg)
-})
-
-/**
- * 弹窗点播一段录像。必须 await nextTick：el-dialog 默认懒渲染，没打开过时
- * 容器 DOM 不存在，直接拿去建播放器会拿到 null。
- */
-async function play(row) {
-  playingRecord.value = { ...row }
-  playerVisible.value = true
-  await nextTick()
-  // 静态地址（/record/**）走地址签名（playUrl 已带 ?e=…&t=…），不需要 token；只有退回受保护接口时才带
-  const authToken = row.playUrl ? '' : (localStorage.getItem('gb_token') || '')
-  const source = row.playUrl || `/api/v1/cloudrecord/file/${row.recordId}`
-  try {
-    await recordPlayer.playFile(source, { token: authToken })
-  } catch (e) {
-    ElMessage.error(e.message || '点播失败')
+function play(row) {
+  if (row.recording) {
+    ElMessage.warning("该段仍在录制中，录制结束后才能回放");
+    return;
   }
+  playingRecord.value = { ...row };
+  playerVisible.value = true;
 }
-
-/**
- * 用 @closed 而不是 @close：close 在动画开始时就触发（DOM 还在），
- * closed 是动画结束、内容真被销毁之后。不释放的话播放器会继续发 Range 请求下载录像。
- */
 function onPlayerClosed() {
-  recordPlayer.stop()
-  playingRecord.value = null
+  recordPlayer.value?.stop();
+  playingRecord.value = null;
 }
 
 /** 下载一段录像（判据与动作统一在 {@code utils/cloudRecord.js}，与时间轴页共用）。 */
 function download(row) {
-  downloadRecord(row, channelName.value)
+  downloadRecord(row, channelName.value);
 }
 
 async function toggleImportant(record) {
@@ -355,65 +398,75 @@ async function toggleImportant(record) {
       code: code.value,
       period: record.startAt,
       important: !record.important
-    })
-    record.important = !record.important
-    ElMessage.success(record.important ? '已标记为重要' : '已取消重要标记')
+    });
+    record.important = !record.important;
+    ElMessage.success(record.important ? "已标记为重要" : "已取消重要标记");
   } catch (e) {
-    ElMessage.error(e.message || '操作失败')
+    ElMessage.error(e.message || "操作失败");
   }
 }
 
 async function removeOne(record) {
-  if (!(await confirmAction(
-    `确定删除该录像（${fmtCompactTs(record.startAt)}）？文件将同时删除。`,
-    '删除确认',
-    { confirmButtonText: '删除' }
-  ))) return
+  if (
+    !(await confirmAction(
+      `确定删除该录像（${fmtCompactTs(record.startAt)}）？文件将同时删除。`,
+      "删除确认",
+      { confirmButtonText: "删除" }
+    ))
+  )
+    return;
   try {
-    await cloudRecordApi.remove({ serial: serial.value, code: code.value, period: record.startAt })
-    ElMessage.success('已删除')
-    await loadDaily()
-    await loadMonthFlags()
+    await cloudRecordApi.remove({
+      serial: serial.value,
+      code: code.value,
+      period: record.startAt
+    });
+    ElMessage.success("已删除");
+    await loadDaily();
+    await loadMonthFlags();
   } catch (e) {
-    ElMessage.error(e.message || '删除失败')
+    ElMessage.error(e.message || "删除失败");
   }
 }
 
 async function removeDaily() {
-  if (!(await confirmAction(
-    `确定删除 ${period.value} 当天的全部录像？`,
-    '删除确认',
-    { confirmButtonText: '删除' }
-  ))) return
+  if (
+    !(await confirmAction(
+      `确定删除 ${period.value} 当天的全部录像？`,
+      "删除确认",
+      { confirmButtonText: "删除" }
+    ))
+  )
+    return;
   try {
     const data = await cloudRecordApi.removeDaily({
       serial: serial.value,
       code: code.value,
-      period: period.value.replace(/-/g, '')
-    })
-    ElMessage.success(`已删除 ${data?.deleted ?? 0} 条`)
-    await loadDaily()
-    await loadMonthFlags()
+      period: period.value.replace(/-/g, "")
+    });
+    ElMessage.success(`已删除 ${data?.deleted ?? 0} 条`);
+    await loadDaily();
+    await loadMonthFlags();
   } catch (e) {
-    ElMessage.error(e.message || '删除失败')
+    ElMessage.error(e.message || "删除失败");
   }
 }
 
 function goBack() {
-  router.push('/cloud')
+  router.push("/cloud");
 }
 
 function goTimeline() {
   router.push({
-    path: '/cloud/detail',
+    path: "/cloud/detail",
     query: { serial: serial.value, code: code.value, period: period.value }
-  })
+  });
 }
 
 onMounted(async () => {
-  await loadMonthFlags()
-  await loadDaily()
-})
+  await loadMonthFlags();
+  await loadDaily();
+});
 </script>
 
 <style scoped>

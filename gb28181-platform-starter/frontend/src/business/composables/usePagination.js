@@ -1,4 +1,4 @@
-import { computed, reactive } from 'vue'
+import { computed, reactive } from "vue";
 
 /**
  * 列表分页状态。
@@ -15,37 +15,37 @@ export function usePagination({ pageSize = 10, load } = {}) {
     page: 1,
     size: pageSize,
     total: 0
-  })
+  });
 
   /** 当前页对应的偏移量（后端 `start` 参数）。 */
-  const offset = computed(() => (pager.page - 1) * pager.size)
+  const offset = computed(() => (pager.page - 1) * pager.size);
 
   /** 回到第一页（查询条件变化时调用，需自行触发加载）。 */
   function reset() {
-    pager.page = 1
+    pager.page = 1;
   }
 
   /** 记录总数（由加载函数在拿到响应后调用）。 */
   function setTotal(n) {
-    pager.total = Number(n) || 0
+    pager.total = Number(n) || 0;
     // 删除末页最后一条后页码可能越界，回退一页并重载
-    const maxPage = Math.max(1, Math.ceil(pager.total / pager.size))
+    const maxPage = Math.max(1, Math.ceil(pager.total / pager.size));
     if (pager.page > maxPage) {
-      pager.page = maxPage
-      load?.()
+      pager.page = maxPage;
+      load?.();
     }
   }
 
   function onPageChange(page) {
-    pager.page = page
-    load?.()
+    pager.page = page;
+    load?.();
   }
 
   function onSizeChange(size) {
-    pager.size = size
-    pager.page = 1
-    load?.()
+    pager.size = size;
+    pager.page = 1;
+    load?.();
   }
 
-  return { pager, offset, reset, setTotal, onPageChange, onSizeChange }
+  return { pager, offset, reset, setTotal, onPageChange, onSizeChange };
 }
